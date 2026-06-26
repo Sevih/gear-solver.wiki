@@ -4,10 +4,11 @@ Gear optimizer for **OUTERPLANE** — Fribbels-style. It captures your account's
 characters from the game, then solves for the best builds per hero with a parallelized
 in-renderer Web Worker pool. Packaged as an Electron desktop app (Windows). Not a web service.
 
-> This wiki **mirrors the in-repo `docs/`** (translated to English where the source is
-> French). The repository docs remain the authoritative source — see
-> [docs/](https://github.com/Sevih/gear-solver/tree/main/docs) and
-> [README.md](https://github.com/Sevih/gear-solver/blob/main/README.md).
+> **This wiki is auto-published from the [`wiki/`](https://github.com/Sevih/gear-solver/tree/main/wiki)
+> directory in the repo** (English) by a GitHub Action on every push to `main`. Edit the files
+> there via a PR — **don't edit pages in the GitHub wiki UI**, the next publish would overwrite them.
+> The French [`docs/`](https://github.com/Sevih/gear-solver/tree/main/docs) remain the
+> maintainer's authoritative source.
 
 ## What it does
 
