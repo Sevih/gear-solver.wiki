@@ -62,6 +62,13 @@ targets derive from the same table — `ItemSpecialOptionTemplet` in particular)
 Regenerate after a game patch: `npm run data:build` (or `data/sync.ps1`
 if you also need to re-copy from Outerpedia).
 
+`build.mjs` also writes `data/derived/version.json` `{ hash, builtAt }`: `hash` is a `sha256`
+over the content of **every** derived file (name + body, fixed emit order), so it stays
+**stable as long as the data is unchanged** (a no-op rebuild keeps it identical). Read by
+`loadDataVersion()` (`apps/renderer/src/data.ts`) and shown read-only in Settings → Data — the
+hook for a future localStorage cache invalidation after a patch (compare the `hash`, prune saved
+builds referencing vanished `pieceUids`).
+
 File: [data/build.mjs](../data/build.mjs).
 
 ### 1.3 Parse (`packages/core/src/parse.ts`)
@@ -131,6 +138,23 @@ Pipeline detailed in [Solver](Solver). Summary:
 - **Worker** — engine instance, computes one chunk.
 - **Engine** — `prepareContext + solveChunk + finalizeBuilds`. Phases 1-6:
   precompute → pools → top-% → cartesian + set-prune → compose + ratings + heap → CP.
+
+### 1.7 Equipment editing (`packages/core/src/equip.ts`)
+
+The app never talks back to the game, so moving a piece means **rewriting the captured JSON**.
+A piece's owner is `RawItem.CharUID` (`"0"` = free, same convention as the parser).
+
+- `equipItem(raw, game, itemUid, charUid)` — sets `CharUID = charUid` on the piece and
+  **displaces** to `"0"` whoever held that character's same slot (one piece per slot; slot
+  resolved via `game.equipment[ItemID].slot`). No-op clone (input untouched) when the item is
+  unknown / non-gear / already on that char; `charUid "0"` delegates to `unequipItem`. **Immutable.**
+- `unequipItem(raw, itemUid)` — `CharUID = "0"`; no-op clone when absent / already free.
+
+Persistence: the **renderer** runs the transform (it already holds core + the loaded game data
+for the slot lookup), then POSTs the full rewritten snapshot to `POST /api/captured/user-item`
+(a dumb writer: validates `{ ItemList[] }` + `writeFileSync`s `out/user_item.json`, refuses with
+409 while the capture pipeline is armed). Client: `apps/renderer/src/equip.ts`
+(`equipPiece`/`unequipPiece`). A Builder/Builds trigger UI is the remaining step.
 
 ---
 
@@ -529,16 +553,19 @@ Builds tab, with a "drift" badge when a stat diverges.
 | File | Coverage |
 |---------|------------|
 | `packages/core/test/parse.test.ts` | 11 tests — parser substats/main/talisman/EFF flat, scaling enchant, singularity |
-| `apps/renderer/test/solver.test.ts`     | 65 tests — gem pool/score/alloc/delta (+ eligibility filter), gem override equivalence, **set-bonus hoist equivalence**, cheap ratings (+ CRC clamp, **damage-stat scaling atk/def/hp + secondary additive**), score normalization (+ CRC clamp), reforge sim (+ 6★ ascended budget, Talisman/EE rejection), top-K heap, STAT_TO_PRIORITY mapping, CP clamps (skills.first, ECDR) |
+| `packages/core/test/equip.test.ts` | 11 tests — `equipItem`/`unequipItem`: set on empty slot, **displace** the occupied slot (same char), no-op (already equipped / unknown item / non-gear), `charUid "0"` = unequip, displacement scope (other char/other slot untouched), input **immutability** |
+| `apps/renderer/test/solver.test.ts`     | 74 tests — gem pool/score/alloc/delta (+ eligibility filter), gem override equivalence, **set-bonus hoist equivalence**, cheap ratings (+ CRC clamp, **damage-stat scaling atk/def/hp + secondary additive**, **noCrit heroes**), score normalization (+ CRC clamp), reforge sim (+ 6★ ascended budget, Talisman/EE rejection), top-K heap, STAT_TO_PRIORITY mapping, CP clamps (skills.first, ECDR), **`makeCpEvaluator` bit-identity**, **incremental bucket accumulator equivalence** |
 | `apps/renderer/test/gemsCapped.test.ts` | 16 tests — `allocateGemsCapped`: parity without crit gem, accept up to CHC 100 (overshoot ≤102), stop exactly at 100, total skip at cap, talisman/EE split, null delta if nothing useful, score ≤0 never taken |
 | `apps/renderer/test/workerCount.test.ts` | 7 tests — `resolveWorkerCount`: default `hardwareConcurrency-1`, override `gs.solver.workerCount`, clamp ≥1, hard ceiling 64 |
 | `apps/renderer/test/transfer.test.ts`   | 8 tests — backup round-trip (snapshot fidelity, empty maps), import merge (dedup by `id`, collision keeps the existing), replace (overwrite), bundle validation (kind/version/maps) |
-| `apps/renderer/test/setPlans.test.ts`   | 13 tests — chip expansion (`setPicksToPlans`), `planSetIds`, `planFeasible` (multi-cond sum), `setsFeasible` OR + leaf-validation at `remaining 0`, mono-plan req-4pc parity |
+| `apps/renderer/test/solveChunk.test.ts` | 3 tests — end-to-end `solveChunk` (hand-built `SolveContext`): **mid-tree set prune** (req-4pc → 1 scored combo vs 16 brute-force; infeasible → 0), **solver↔Builds 0-diff** |
+| `apps/renderer/test/setPlans.test.ts`   | 26 tests — chip expansion (`setPicksToPlans`), `planSetIds`, `planSlots`, `planFeasible` (multi-cond sum), `setsFeasible` OR + leaf-validation at `remaining 0`, mono-plan req-4pc parity, **`armorSetWhitelist`** (full vs partial prune × broken on/off), **`allSetsComplete`** |
 | `apps/renderer/test/translateReco.test.ts` | 10 tests — reco→patch: mains (OR-union), effects (icons required, null skip+warn), sets (combo→plan 1:1, unresolved combo dropped entirely), substat priority (tiers→weights, bucket collision, unknown key) |
 | `apps/renderer/test/subValue.test.ts` | 5 tests — `flatVsPctTick`: verdict on both sides of the crossover, exact flat-equivalent, equality exactly at the crossover, %=0 tick guard |
 | `apps/renderer/test/dmgValue.test.ts` | 4 tests — `dmgTickGains`: descending sort, delta→gain monotonicity, CHC null if crit-cap, base 0 → empty |
+| `apps/renderer/test/buildAdvice.test.ts` | 11 tests — `computeAdvice` (Builds): no-gear silent, missing + early-return, sets (singleton / 3-of-4), wasted caps crc/pen (rounded threshold >0), empty gem slots Talisman/EE + reach-+5 tip, aggregated upgrade (unused reforges / 6★ not ascended), singular/plural wording |
 
-Run: `npm test --workspaces --if-present`. **Total: 139 tests** (core 11 + renderer 128: solver, gemsCapped, transfer, setPlans, translateReco, workerCount, +5 subValue, +4 dmgValue).
+Run: `npm test --workspaces --if-present`. **Total: 186 tests** (core 22: parse 11 + equip 11 · renderer 164: solver 74, solveChunk 3, gemsCapped 16, setPlans 26, transfer 8, translateReco 10, workerCount 7, subValue 5, dmgValue 4, buildAdvice 11).
 
 ### 3.4 Reverse engineering — libil2cpp.so
 

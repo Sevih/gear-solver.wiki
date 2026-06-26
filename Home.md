@@ -24,6 +24,9 @@ in-renderer Web Worker pool. Packaged as an Electron desktop app (Windows). Not 
   fixed-size top-K min-heap. Two modes: SOLVE (priority-weighted Score) and SOLVE CP
   (in-game Combat Power). → [Solver](Solver)
 - **Library** of saved builds + filter presets per hero (localStorage).
+- **Edits** equip assignments locally by rewriting the captured snapshot — `equipItem`/
+  `unequipItem` (core) + a `POST /api/captured/user-item` write-back (no game writes; a
+  Builder/Builds trigger UI is the remaining step). → [Engine Reference](Engine-Reference)
 
 ## Pages
 

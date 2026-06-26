@@ -27,8 +27,10 @@ Four layers, connected by plain JSON:
   `apps/renderer/src/lib/solver/`. See [Solver](Solver) for the solver pipeline + UI
   panels, and [Engine Reference](Engine-Reference) for the full formula + data-pipeline reference.
 - **apps/desktop** — Electron shell that hosts the renderer. `main.ts` boots a local
-  server (`server.ts`) that serves `data/derived` + the capture output and exposes the
-  capture/emulator IPC; in dev the Vite middleware covers the same role. At launch it
+  server (`server.ts`) that serves `data/derived` + the capture output, exposes the
+  capture/emulator IPC, and accepts a `POST /api/captured/user-item` write-back (the renderer
+  rewrites the captured snapshot for equip/unequip edits — the transform lives in core, so the
+  server stays a dumb writer); in dev the Vite middleware covers the same role. At launch it
   **syncs images + game data from the public `Sevih/outerpediaV2` repo** (`data-sync.ts`
   dual-mode checkout/repo, SHA-gated ; shared `/img/*` handler `img-cache.ts` cascading
   checkout→disk cache→CDN→302) so the app follows game patches **without a new build**.

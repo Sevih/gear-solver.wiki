@@ -17,7 +17,7 @@ For the **OptionID/ItemID/CharID → derived tables mapping** and the
 | Field | Semantics |
 |-------|------------|
 | `ItemUID` | unique instance id (string) |
-| `CharUID` | UID of the equipped hero; `"0"` = free |
+| `CharUID` | UID of the equipped hero; `"0"` = free. Rewritten **locally** by the equipment-editing methods (`equipItem`/`unequipItem`, `packages/core/src/equip.ts` — see [Engine Reference §1.7](Engine-Reference#17-equipment-editing-packagescoresrcequipts)); nothing is sent to the game |
 | `ItemID` | template id → `data/derived/equipment.json` (slot, set, rarity, image, effectIcon, classLimit) |
 | `BreakLimitLevel` | breakthrough T0–T4 |
 | `SmeltingCount` | number of reforges already spent |
@@ -89,11 +89,14 @@ node levels per account).
 ## Re-capture cycle after a game patch
 
 1. `data/sync.ps1` re-copies `data/game/*.json` from the outerpedia-v2 checkout.
-2. `npm run data:build` regenerates the `data/derived/*.json` consumed by the engine.
+2. `npm run data:build` regenerates the `data/derived/*.json` consumed by the engine (and
+   rewrites `data/derived/version.json` `{ hash, builtAt }` — the `hash` only changes if the
+   data actually moved). Shown in Settings → Data.
 3. Re-capture the account if the version has changed (`tools/capture/capture.ps1`).
 4. Green tests (`npm test --workspaces`).
 5. Re-validate the stat-locks via the app's debug toggle, refresh the
    snapshots in `data/stat-locks.json` if necessary.
 
-Stale-detection is manual for now (cf.
+The `version.json` `hash` is the hook for a future automatic localStorage cache invalidation;
+pruning SavedBuilds with vanished `pieceUids` is still to be wired (cf.
 `todo.md` "Snapshot data versioning").

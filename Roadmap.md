@@ -50,7 +50,13 @@ Stay focused: every feature should serve that sentence. Defer anything that does
 ### M7 (rest) — Persistence & sharing
 - **JSON import/export** of builds/presets (sharing / backup) — ✅ **delivered**
   (`lib/storage/transfer.ts` + Backup section in Settings + 8 tests).
-- **Versioning of the `data/` snapshot** to invalidate localStorage caches after a patch.
+- **Session-scoped view state** — ✅ **delivered**: Inventory sorts/filters + Builds roster
+  filters in `sessionStorage` (`useSessionState`), reset on each launch (`gs.builds.notes` stays durable).
+- **Versioning of the `data/` snapshot** — stamp + surfacing ✅ **delivered** (`build.mjs` →
+  `version.json` `{ hash, builtAt }`, stable content hash; shown in Settings → Data). **Remaining**:
+  invalidating localStorage caches when the hash changes (prune SavedBuilds with vanished `pieceUids`).
+- **Equipment editing** — core methods (`equipItem`/`unequipItem`) + `POST /api/captured/user-item`
+  write-back + renderer client ✅ **delivered**; remaining: the Builder/Builds trigger UI.
 - **Production build path** for `data` (bake derived + snapshot into the prod bundle).
 
 ### M8 — Desktop packaging (wired, to verify)
@@ -65,8 +71,9 @@ Stay focused: every feature should serve that sentence. Defer anything that does
 - Results table virtualization (topN=1000) — ✅ **delivered**
   (`@tanstack/react-virtual` + `memo(ResultRow)`).
 
-> Equip / Unequip **to the game**: out of scope as long as no game API exists (the capture
-> pipeline is read-only).
+> Equip / Unequip: **local** editing (rewriting the captured JSON) is delivered as methods +
+> plumbing; pushing the change **to the game** stays out of scope as long as no game API exists
+> (the capture pipeline is read-only).
 
 ---
 
