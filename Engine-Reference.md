@@ -61,8 +61,8 @@ particular):
 | `CharacterArchiveStatTemplet.json` (via `computeCharacterIngredients`) | `codex-curve.json` | codex level idx 0..11 → {atkPct, defPct, hpPct} |
 | `ExpCharacterTemplet.json` (col TrustExp) + `TrustBuffTemplet.json` | `trust-character.json`, `trust-buffs.json` | trust system data |
 
-Regenerate after a game patch: `npm run data:build` (or `data/sync.ps1`
-if you also need to re-copy from Outerpedia).
+Refresh after a game patch: `npm run data:sync` (`data/sync.mjs`, once
+outerpedia's `datagen:build` + `promote` have run).
 
 The generator also writes `version.json` `{ hash, builtAt }`: `hash` is a `sha256`
 over the content of **every** derived file (name + body, fixed emit order), so it stays
@@ -604,8 +604,9 @@ the 19 derived artifacts. Refreshed **at launch** by `data-sync.ts`
   **without publishing a new build**. Degrades gracefully offline (uses the
   already-cached `data/derived`).
 
-`build.mjs` reads its dirs via env (`OUTERPEDIA_GAME_DIR` / `OUTERPEDIA_SYNC_DIR`
-/ `OUTERPEDIA_DERIVED_DIR`) — defaults = `data/game` + `data/derived` + checkout.
+`data/sync.mjs` (the dev-time copy) finds the outerpedia checkout via the
+`OUTERPEDIA_PATH` env var, else a list of known local paths, and exits non-zero
+if the checkout or any of the 19 artifacts is missing.
 
 `sub-ticks.json` (derived): per-tick values of the ATK/DEF/HP flat+% subs per
 star (5★/6★), recomposed by outerpedia's solver generator from `ItemOptionTemplet`
@@ -650,6 +651,7 @@ Builds tab, with a "drift" badge when a stat diverges.
 |---------|------------|
 | `packages/core/test/parse.test.ts` | 11 tests — parser substats/main/talisman/EFF flat, scaling enchant, singularity |
 | `packages/core/test/equip.test.ts` | 11 tests — `equipItem`/`unequipItem`: set on empty slot, **displace** the occupied slot (same char), no-op (already equipped / unknown item / non-gear), `charUid "0"` = unequip, displacement scope (other char/other slot untouched), input **immutability** |
+| `packages/core/test/compose-stats.test.ts` | 45 tests — **stat-lock captures** reproducible without gear (Flamberge 8/8, Core Fusion Notia EFF, Aer 6/8, M.S.Ame white ATK/DEF/HP/EFF), `baseAtLevel` (lv1 = Min / lv100 = Max, LB tiers 105/110/120, independent floors, monotonicity), `sumEvoUpTo` (level gates 20…120, `min(TransStar, 6 + LB)` cap, monotonicity), `calcFinalStat` (two-stage trunc, codex on base only, trunc toward 0 + clamp, monotonicity), `composeCharStats` lv1→120 monotonicity over the committed roster, **term-by-term check against the client `CFormula.CalcFinalStat`** (exact-integer reference on 20 000 inputs, white sheet = base/evo/awakening only), data guards for the client terms the composer does not model, known divergence of the pre-baked SPD rate (Core Fusion Snow) |
 | `apps/renderer/test/solver.test.ts`     | 95 tests — gem pool/score/alloc/delta (+ eligibility filter), gem override equivalence, **set-bonus hoist equivalence**, cheap ratings (+ CRC clamp, **damage-stat scaling atk/def/hp + secondary additive**, **noCrit heroes**), score normalization (+ CRC clamp, **PEN clamp at 100%**), reforge sim (+ 6★ ascended budget, Talisman/EE rejection), top-K heap, STAT_TO_PRIORITY mapping, CP clamps (skills.first, ECDR), **`makeCpEvaluator` bit-identity**, **incremental bucket accumulator equivalence**, **worklist claims** (a FREE piece claimed by a higher-rank hero is excluded, claimed by the solving hero itself stays in), **"Maxed only" floor** (`maxedFloorOf` / `meetsMaxedFloor`: off / +10R6 / +10R9 / +15R9, talisman gated on enhance only), **`collapseTalismanVariants`** (≤ k builds per 6-gear signature, sorted order, k ≤ 0 = off) |
 | `apps/renderer/test/gemsCapped.test.ts` | 16 tests — `allocateGemsCapped`: parity without crit gem, accept up to CHC 100 (overshoot ≤102), stop exactly at 100, total skip at cap, talisman/EE split, null delta if nothing useful, score ≤0 never taken |
 | `apps/renderer/test/workerCount.test.ts` | 7 tests — `resolveWorkerCount`: default `hardwareConcurrency-1`, override `gs.solver.workerCount`, clamp ≥1, hard ceiling 64 |
