@@ -56,6 +56,11 @@ equipment piece). Stackables (orbs / materials) are dropped.
   `levelThreshold <= 1 || enhanceLevel >= levelThreshold` (a threshold-1
   passive is always on once equipped, even at +0 — cf. `parse.ts`),
   `source: "eePassive"`.
+- Weapon / accessory unique passive that hits the sheet
+  (`game.equipmentPassives[ItemID].statsByTier`) → the tier
+  `min(breakthrough, length − 1)`, each entry resolved by `resolveOption`, added as
+  `fromBuff: true, source: "uniquePassive"` (hidden from the display: the passive
+  text already says it).
 
 Main scaling for non-talisman pieces: see [Engine Reference §1.3](Engine-Reference#13-parse-packagescoresrcparsets).
 
@@ -94,12 +99,24 @@ node levels per account).
 1. Outerpedia side: `datagen:build` + `promote` regenerate `data/generated/solver/*.json`
    (the `solver` generator there carries the old local `build.mjs`/`calc-stats.mjs` distillation).
 2. `npm run data:sync` copies those artifacts into `data/derived/*.json` (including
-   `version.json` `{ hash, builtAt }` — the `hash` only changes if the
-   data actually moved). Shown in Settings → Data.
+   `version.json` `{ schema, resVersion, hash, builtAt }` — the `hash` only changes if the
+   data actually moved; `resVersion` is the game tables' version). Shown in Settings → Data.
 3. Re-capture the account if the version has changed (play to the lobby with the plugin).
 4. Green tests (`npm test --workspaces`).
 5. Re-validate the stat-locks via the app's debug toggle, refresh the
    snapshots in `data/stat-locks.json` if necessary.
+
+**Core passive per tier (`characters.json`).** Each fused character's `ingredients`
+carry `corePassiveByFusion` (added by outerpedia, `schema` still 1):
+`{ "1": …, "5": … }`, all five keys always present, each block a `StatBlock` plus
+`spdPct` (the `OAT_RATE` speed in raw % points, 4.3 = +4.3%; `spd` there is flat only),
+zeroed when the tier has no sheet buff. `composeCharStats` takes the captured tier's key
+(`Character.fusionLevel`), the highest when the tier is unknown, and applies `spdPct` as a
+rate on the total speed (cf.
+[Engine Reference §1.4](Engine-Reference#14-compose-no-gear-packagescoresrccompose-statsts)).
+Typed optional in `CharacterIngredients`: an older cache lacks it and the composer then
+falls back to the legacy `corePassive` (a single block at max level, speed pre-baked as
+flat), which contract format 2 drops.
 
 **Set levels (`sets.json`).** Each `levels[]` entry carries, next to `p2` / `p4` /
 `p2_desc` / `p4_desc`, two fields added by outerpedia (`schema` still 1):
@@ -109,6 +126,29 @@ node levels per account).
 optional in `SetLevel` (`core/gamedata.ts`): an older cache lacks them and `wornSetRows`
 (`core/set-level.ts`) then falls back to the former rule (cf.
 [Engine Reference §2.6](Engine-Reference#26-set-bonuses-composebuildtscomputesetbonuses)).
+
+**Set combat effects (`sets.json`).** Each `levels[]` entry also carries
+`combatEffects: { p2, p4 }` (added by outerpedia, `schema` still 1), always present:
+`null` when the tier has no `IOT_BUFF` effect, otherwise a list of
+`{ buffId, type, st?, ap?, v?, target, cond? }` in the game's raw enums (`v` raw and
+signed, ‰ for a rate; absent on `BT_IMMUNE`). The client puts them in
+`m_ItemSetBuffTempletList`, off the sheet: **display only**, never read by the sheet nor
+the CP (Fortification, Revenge, Patience, Pulverization, Immunity, Swiftness, Weakness,
+Augmentation). Typed `SetCombatEffect`, optional in `SetLevel` (`core/gamedata.ts`): an
+older cache lacks it. The app shows it as a "combat" pill after the prose (Builder
+Effects panel, piece detail), worded by `combatEffectLines`
+(`renderer/src/lib/setCombatEffects.ts`); `wornSetRows` reads on it the combat-effect 4pc
+of the `ignoreLowSet` rule (`p4_desc` as fallback without the field).
+
+**Unique passive stats (`equipment-passives.json`).** Next to `textByTier`, a weapon or
+accessory entry with a buff that hits the sheet (sheet buffs, hidden ones included)
+carries `statsByTier` (added by outerpedia, `schema` still 1): indexed like `textByTier`
+(index = breakthrough 0 to 4, the client takes the buff at level 1 + breakthrough), each
+tier a list of raw `{ st, ap?, v }` (`OAT_RATE` in ‰, sign kept). Today 16 items:
+Phantasm Necrosis (`ST_SPEED OAT_RATE −300` on all five tiers) and Briareos's Ambition
+(`ST_BUFF_RESIST OAT_RATE` 200 → 400). Typed optional in `EquipmentPassive`
+(`core/gamedata.ts`): when absent the piece keeps its mains; read by `parseGearPiece`
+(cf. [Engine Reference §1.3](Engine-Reference#13-parse-packagescoresrcparsets)).
 
 The `version.json` `hash` is the hook for a future automatic localStorage cache invalidation;
 pruning SavedBuilds with vanished `pieceUids` is still to be wired (cf.

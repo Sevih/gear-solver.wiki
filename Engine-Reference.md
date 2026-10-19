@@ -48,8 +48,8 @@ particular):
 | `ItemTemplet.json`                   | `equipment.json`          | ItemID → slot/grade/star/setId/armorSetId/name/image/effectIcon/class |
 | `ItemOptionTemplet.json`             | `options.json`            | OptionID → StatOption (`{st, ap, v}`) OR IOT_BUFF reference |
 | `BuffTemplet.json`                   | `buffs.json`              | BuffID → array of StatOption (per enhanceLevel)        |
-| `ItemSpecialOptionTemplet.json` + curated (outerpedia) | `sets.json` | setId → levels[] → {p2, p4, p2_desc, p4_desc, breakLimitCounts, ignoreLowSet}, name |
-| `ItemTemplet.json` + `ItemSpecialOptionTemplet.json` | `equipment-passives.json` | ItemID → {name, textByTier[1..4]}            |
+| `ItemSpecialOptionTemplet.json` + curated (outerpedia) | `sets.json` | setId → levels[] → {p2, p4, p2_desc, p4_desc, breakLimitCounts, ignoreLowSet, combatEffects}, name |
+| `ItemTemplet.json` + `ItemSpecialOptionTemplet.json` | `equipment-passives.json` | ItemID → {name, textByTier[1..4], statsByTier?} |
 | `ItemTemplet.json` + `ItemSpecialOptionTemplet.json` | `multi-tier-passives.json`| ItemID → list of tier passives               |
 | `ItemOptionTemplet.json` (IDs 15001..15054) | `gems.json`        | OptionID → {type, level, st, ap, v}                    |
 | `ItemSpecialOptionTemplet.json` (groups 30000/31000) | `singularity-options.json`| OptionID → {st, ap, v, name, desc, combatOnly} |
@@ -65,10 +65,13 @@ particular):
 Refresh after a game patch: `npm run data:sync` (`data/sync.mjs`, once
 outerpedia's `datagen:build` + `promote` have run).
 
-The generator also writes `version.json` `{ hash, builtAt }`: `hash` is a `sha256`
+The generator also writes `version.json` `{ schema, resVersion, hash, builtAt }`: `hash` is a `sha256`
 over the content of **every** derived file (name + body, fixed emit order), so it stays
 **stable as long as the data is unchanged** (a no-op rebuild keeps it identical). Read by
-`loadDataVersion()` (`apps/renderer/src/data.ts`) and shown read-only in Settings → Data — the
+`loadDataVersion()` (`apps/renderer/src/data.ts`) and shown read-only in Settings → Data, after
+`resVersion` ("game 1.11.408 · …", the version of the loaded tables; absent from an old cache).
+The `hash` doesn't cover `resVersion`: at an unchanged `hash`, the sync rewrites version.json
+alone when its body differs. The `hash` is also the
 hook for a future localStorage cache invalidation after a patch (compare the `hash`, prune saved
 builds referencing vanished `pieceUids`).
 
@@ -79,7 +82,7 @@ builds referencing vanished `pieceUids`).
 and produces a typed `Inventory`. Each `GearPiece`:
 - Identity: `uid, itemId, slot, setId, armorSetId, rarity, star, name, classLimit`.
 - State: `breakthrough, reforgeCount, enhanceLevel, singularityLevel, ascended, locked, equippedBy`.
-- Resolved stats: `main: RolledStat[]` (option + singularity + eePassive)
+- Resolved stats: `main: RolledStat[]` (option + singularity + eePassive + uniquePassive)
   and `subs: RolledStat[]` (substats, OR for Talisman/EE the **socketed gems** —
   same `SubOptionList` on the API side).
 - `gemSlots?: number[]` (Talisman/EE only) — array of 5 OptionIDs
@@ -92,6 +95,10 @@ Key conventions:
 - Talisman main goes through `BuffTemplet` (`resolveBuffMain`) — IOT_BUFF.
 - Singularity option: `BT_STAT_PREMIUM` permanent unconditional, `fromBuff: true`.
 - EE level-gated passives: added to `main` when `enhanceLevel >= levelThreshold`.
+- Weapon / accessory unique passive on the sheet (`equipmentPassives[id].statsByTier`,
+  tier `min(breakthrough, length − 1)`): `fromBuff: true, source: "uniquePassive"`,
+  hidden from the UI like `eePassive` (Phantasm Necrosis SPD −30%, Briareos's Ambition
+  RES +20 → +40%).
 - Combat-only options (`BuffConditionType ≠ NONE`) kept but `combatOnly: true`
   → ignored by the stat aggregators but displayed in the UI.
 
@@ -109,12 +116,18 @@ Files: [parse.ts](../packages/core/src/parse.ts),
 4. **Skill_8** (transcend passive — goes through `BuffValueRate`).
 5. **Geas** (per node, split IOT_STAT [white] vs IOT_BUFF [yellow]).
 6. **Codex** (archive bonus, +N% on baseValue only).
-7. **Skill passives** user-leveled (S1/S2/S3) + Core Fusion (Skill_23).
+7. **Skill passives** user-leveled (S1/S2/S3) + Core Fusion (Skill_23), taken
+   at the captured fusion tier (`fusionLevel`) in `corePassiveByFusion`;
+   unknown tier (missing or 0) → the highest, like the skill levels; cache
+   without that field → the legacy `corePassive` (one block at max, speed
+   pre-baked as flat). Its speed rate (`spdPct`, fused Snow / Lisha +4.3%)
+   multiplies the total speed, last: `trunc(total × (1000 + rate‰) / 1000)`.
 8. **Limit Break** modifier (CharacterMaxLevelTemplet, amplifies the interp lv>100).
 
 Output: `{noGearStats, intrinsicStats, scaling}` where `scaling` carries the
 per-axis ingredients (ATK/DEF/HP/EFF/RES) to allow adding gear later via
-`composeMultStat`.
+`composeMultStat`, and `scaling.spd` = `{ value, buffPct }`, the speed before
+its rate and the rate (`noGearStats.spd` has already applied it).
 
 ### 1.5 Compose final stats (`apps/renderer/src/lib/composeBuild.ts`)
 
@@ -126,7 +139,14 @@ gear on top of the no-gear baseline. Covers:
    separation).
 2. Per-axis compound via `composeMultStat(scaling, gearFlat, gearPct, gearBuffPct)`
    for ATK/DEF/HP/EFF/RES.
-3. Simple additive for SPD/CHC/CHD/PEN/DMG±/CritDmgRed.
+3. Simple additive for CHC/CHD/PEN/DMG±/CritDmgRed. SPD: speed before rate
+   (`scaling.spd.value`) + gear flat + EE + set % (`floor(base × pct / 100)`),
+   then the buff rate applied once to that total (`applySpdRate`, same rule as
+   no-gear): `scaling.spd.buffPct` (hero) + `buffPct.spdRate` (the speed rate of
+   a gear `fromBuff`, Phantasm Necrosis −30%; `buffPct.spd` stays flat), i.e.
+   `trunc(total × (1000 + hero‰ + gear‰) / 1000)`; simple additive when the rate
+   is zero. The RES rate of a `fromBuff` (Briareos's Ambition) lands in
+   `buffPct.effRes`, read as `gearBuffPct`.
 4. **Gem override** (solver only): skip the subs of Talisman/EE and add the
    pre-aggregated `{flat, pct}` deltas in their place. See §2.4.
 
@@ -207,6 +227,13 @@ diverges from floor on negative intermediates (rare but real on debuffs).
 | buffValue    | combined             | OAT_ADD buffs (class passive +EFF, geas [141] +50 EFF, …) |
 | buffPct      | part2 (outermost)    | classPassive + skill_8 + geas IOT_BUFF + skill passives + gear `buffPct.*` |
 | codexPct    | codex term, baseValue| archive bonus                                           |
+
+**SPD** (`scaling.spd`): only the outer stage is modelled —
+`final = trunc((speed before rate + gear) × (1000 + buffPct) / 1000)`, where
+`buffPct` is the sum of the sheet's speed rates (the core passive at the fusion tier,
+fused Snow / Lisha 43‰, plus the gear's `buffPct.spdRate`, Phantasm Necrosis −300‰:
+fused Snow holding the weapon = `trunc(total × 0.743)`). Snow lv1 = `trunc(133 × 1.043)` = 138,
+not 133 + 6; with +40 flat SPD at lv100, `trunc(189 × 1.043)` = 197.
 
 File: [compose-stats.ts](../packages/core/src/compose-stats.ts) +
 [composeBuild.ts](../apps/renderer/src/lib/composeBuild.ts) (gear-side).
@@ -419,7 +446,7 @@ client `CStatValue.SetSetItemValue`, `CItem.SetOptionLevel`):
   `[4,4,3,3]` → 2pc level 2 + 4pc level 1.
 - `ignoreLowSet`: when the 4pc row carries it, the 2pc is dropped if it carries the same
   stat (the client compares stat by stat), or, for a combat effect without a stat, if
-  that row's 4pc is one too. Today Penetration, Speed and Bursting at level 1 (empty
+  that row's 4pc is one too (`combatEffects.p4`, `p4_desc` for a cache without it). Today Penetration, Speed and Bursting at level 1 (empty
   2pc, the 4pc holds the whole bonus), Fortification at level 2 (empty 4pc, nothing
   dropped). Speed `[4,4,3,3]` → 25 %, not 13 + 25.
 - Skip if `p2`/`p4` is null or `ST_NONE` (combat effect, e.g. Counterattack which
@@ -631,8 +658,8 @@ The raw source tables live in outerpedia's datamine; the app only ever sees
 the 19 derived artifacts. Refreshed **at launch** by `data-sync.ts`
 (`apps/desktop/src`) in two modes:
 - **checkout** (dev / maintainer machine) — copy from a local outerpedia
-  checkout (`data/generated/solver/`), guarded by the version.json hash,
-  zero network;
+  checkout (`data/generated/solver/`), guarded by the version.json hash
+  (at an unchanged hash, only a differing version.json is copied), zero network;
 - **repo** (packaged build) — downloads the 19 artifacts from the public repo
   `Sevih/outerpedia` via the jsDelivr CDN, gated on the SHA of the latest
   commit (`api.github.com/.../commits/main`). Allows following patches
@@ -686,14 +713,14 @@ Builds tab, with a "drift" badge when a stat diverges.
 |---------|------------|
 | `packages/core/test/parse.test.ts` | 11 tests — parser substats/main/talisman/EFF flat, scaling enchant, singularity |
 | `packages/core/test/equip.test.ts` | 11 tests — `equipItem`/`unequipItem`: set on empty slot, **displace** the occupied slot (same char), no-op (already equipped / unknown item / non-gear), `charUid "0"` = unequip, displacement scope (other char/other slot untouched), input **immutability** |
-| `packages/core/test/compose-stats.test.ts` | 45 tests — **stat-lock captures** reproducible without gear (Flamberge 8/8, Core Fusion Notia EFF, Aer 6/8, M.S.Ame white ATK/DEF/HP/EFF), `baseAtLevel` (lv1 = Min / lv100 = Max, LB tiers 105/110/120, independent floors, monotonicity), `sumEvoUpTo` (level gates 20…120, `min(TransStar, 6 + LB)` cap, monotonicity), `calcFinalStat` (two-stage trunc, codex on base only, trunc toward 0 + clamp, monotonicity), `composeCharStats` lv1→120 monotonicity over the committed roster, **term-by-term check against the client `CFormula.CalcFinalStat`** (exact-integer reference on 20 000 inputs, white sheet = base/evo/awakening only), data guards for the client terms the composer does not model, known divergence of the pre-baked SPD rate (Core Fusion Snow) |
+| `packages/core/test/compose-stats.test.ts` | 56 tests — **stat-lock captures** reproducible without gear (Flamberge 8/8, Core Fusion Notia EFF, Aer 6/8, M.S.Ame white ATK/DEF/HP/EFF), `baseAtLevel` (lv1 = Min / lv100 = Max, LB tiers 105/110/120, independent floors, monotonicity), `sumEvoUpTo` (level gates 20…120, `min(TransStar, 6 + LB)` cap, monotonicity), `calcFinalStat` (two-stage trunc, codex on base only, trunc toward 0 + clamp, monotonicity), `composeCharStats` lv1→120 monotonicity over the committed roster, **term-by-term check against the client `CFormula.CalcFinalStat`** (exact-integer reference on 20 000 inputs, white sheet = base/evo/awakening only), data guards for the client terms the composer does not model, **Core Fusion**: passive at the captured fusion tier (Notia EFF at tiers 1 / 4 / 5, unknown tier = max, format 2 without `corePassive`), SPD rate applied last in agreement with the client at every level (Snow 138 / 141 / 144 / 148, Lisha 124), legacy `corePassive` fallback pinned |
 | `apps/renderer/test/solver.test.ts`     | 95 tests — gem pool/score/alloc/delta (+ eligibility filter), gem override equivalence, **set-bonus hoist equivalence**, cheap ratings (+ CRC clamp, **damage-stat scaling atk/def/hp + secondary additive**, **noCrit heroes**), score normalization (+ CRC clamp, **PEN clamp at 100%**), reforge sim (+ 6★ ascended budget, Talisman/EE rejection), top-K heap, STAT_TO_PRIORITY mapping, CP clamps (skills.first, ECDR), **`makeCpEvaluator` bit-identity**, **incremental bucket accumulator equivalence**, **worklist claims** (a FREE piece claimed by a higher-rank hero is excluded, claimed by the solving hero itself stays in), **"Maxed only" floor** (`maxedFloorOf` / `meetsMaxedFloor`: off / +10R6 / +10R9 / +15R9, talisman gated on enhance only), **`collapseTalismanVariants`** (≤ k builds per 6-gear signature, sorted order, k ≤ 0 = off) |
 | `apps/renderer/test/gemsCapped.test.ts` | 16 tests — `allocateGemsCapped`: parity without crit gem, accept up to CHC 100 (overshoot ≤102), stop exactly at 100, total skip at cap, talisman/EE split, null delta if nothing useful, score ≤0 never taken |
 | `apps/renderer/test/workerCount.test.ts` | 7 tests — `resolveWorkerCount`: default `hardwareConcurrency-1`, override `gs.solver.workerCount`, clamp ≥1, hard ceiling 64 |
 | `apps/renderer/test/transfer.test.ts`   | 8 tests — backup round-trip (snapshot fidelity, empty maps), import merge (dedup by `id`, collision keeps the existing), replace (overwrite), bundle validation (kind/version/maps) |
 | `apps/renderer/test/solveChunk.test.ts` | 4 tests — end-to-end `solveChunk` (hand-built `SolveContext`): **mid-tree set prune** (req-4pc → 1 scored combo vs 16 brute-force; infeasible → 0), **solver↔Builds 0-diff**, **chunk partition equivalence** (union of N chunks = single-chunk run, no combo lost or duplicated) |
 | `apps/renderer/test/setPlans.test.ts`   | 26 tests — chip expansion (`setPicksToPlans`), `planSetIds`, `planSlots`, `planFeasible` (multi-cond sum), `setsFeasible` OR + leaf-validation at `remaining 0`, mono-plan req-4pc parity, **`armorSetWhitelist`** (full vs partial prune × broken on/off), **`allSetsComplete`** |
-| `apps/renderer/test/translateReco.test.ts` | 13 tests — reco→patch: mains (OR-union), effects (icons required, null skip+warn), talismans (`preferred`, unresolved skip+warn), sets (combo→plan 1:1, unresolved combo dropped entirely), substat priority (tiers→weights, bucket collision, unknown key) |
+| `apps/renderer/test/translateReco.test.ts` | 16 tests — reco→patch: mains (OR-union), effects (icons required, null skip+warn), talismans (`preferred`, unresolved skip+warn, whole family on the real `equipment.json`), sets (combo→plan 1:1, unresolved combo dropped entirely), substat priority (tiers→weights, bucket collision, unknown key) |
 | `apps/renderer/test/subValue.test.ts` | 5 tests — `flatVsPctTick`: verdict on both sides of the crossover, exact flat-equivalent, equality exactly at the crossover, %=0 tick guard |
 | `apps/renderer/test/dmgValue.test.ts` | 4 tests — `dmgTickGains`: descending sort, delta→gain monotonicity, CHC null if crit-cap, base 0 → empty |
 | `apps/renderer/test/buildAdvice.test.ts` | 16 tests — `computeAdvice` (Builds): no-gear silent, missing on a near-complete hero (≤2) vs silent WIP (early-return), sets (singleton / 3-of-4), wasted caps — crit tolerated ≤102 / PEN >100 (rounded threshold >0), empty gem slots Talisman/EE + reach-+5 tip, aggregated upgrade (unused reforges / 6★ not ascended / below enhance cap), singular/plural wording |
@@ -703,7 +730,7 @@ Builds tab, with a "drift" badge when a stat diverges.
 | `apps/renderer/test/statRegistry.test.ts` | 11 tests — stat registry (`STAT_AXES`): FinalStats coverage, `STAT_TO_PRIORITY` flat/%→axis bridge, design-token completeness, numeric parity snapshot, legacy-key migration |
 | `apps/renderer/test/worklistPlan.test.ts` | 20 tests — `planWorklist` transaction planning: free-before-use ordering, contention flags (one copy wanted twice), **same hero + same slot**: only the newest entry (`createdAt`) is assigned, the older one exposed as `superseded` (and the `equipAssignments` fold hands over the newer piece), cycles applicable atomically, applied/stale changes excluded, empty plan; `worklistClaims` (solver reservations): each unapplied change's target → claiming hero, already-applied changes skipped, newest entry wins a double-claim, empty map without inventory |
 | `apps/renderer/test/deltaCp.test.ts` | 2 tests — `deltaCpLabel`: reforge `Off` → bare `ΔCP ±X`, no tooltip; active mode → `vs equipped (build at <mode>)` + tooltip |
-| `apps/renderer/test/talismanPreferred.test.ts` | 6 tests — `talismanEffectPicks` on the real contract (`precomputeContext`): owned preferred → pool narrowed to it (variants included), not owned or dropped by another filter (class, "equipped" scope) → whole pool, unowned `required` → empty pool, `excluded`, keep current locked, absent field → whole pool |
+| `apps/renderer/test/talismanPreferred.test.ts` | 8 tests — `talismanEffectPicks` on the real contract (`precomputeContext`): owned preferred → pool narrowed to it (variants included; the advice's family: only a 5★ owned → it, no member → whole pool), not owned or dropped by another filter (class, "equipped" scope) → whole pool, unowned `required` → empty pool, `excluded`, keep current locked, absent field → whole pool |
 | `apps/renderer/test/heroTracker.test.ts` | 11 tests — `buildHeroTrackerExport` (outerpedia hero-tracker export): versioned envelope keyed by base hero id, level/affinity resolved from the XP curves (floors lv5 / aff 1), EE level taken from the owned EE item (best copy, non-EE gear ignored), fused hero under its base id + nested `core_fusion` block (omitted when unfused, tier 1 when the level is missing), `transcend_star` clamped to base rarity and out-of-range values clamped, unknown hero still exported |
 
 Run: `npm test --workspaces --if-present`. **Total: 300 tests** (core 22: parse 11 + equip 11 · renderer 278: solver 95, solveChunk 4, gemsCapped 16, setPlans 26, transfer 8, translateReco 10, workerCount 7, worklistPlan 11, subValue 5, dmgValue 4, buildAdvice 16, cpPrune 23, heroPriority 21, dominance 10, statRegistry 11, heroTracker 11).
