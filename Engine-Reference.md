@@ -55,7 +55,8 @@ particular):
 | `ItemSpecialOptionTemplet.json` (groups 30000/31000) | `singularity-options.json`| OptionID → {st, ap, v, name, desc, combatOnly} |
 | `ItemSpecialOptionTemplet.json` (EE groups) | `ee-passives.json` | ItemID → list of {st, ap, v, levelThreshold}           |
 | `CharacterTemplet.json` etc.         | `characters.json`         | charId → {ingredients, cls, element, star, …}          |
-| `ItemEnchantTemplet.json` + `SingularityEquipEnchantTemplet.json` | `enhance.json` | enhanceFactor, tierFactor, expCurves, singularity (standalone file) |
+| `ItemEnchantTemplet.json` + `SingularityEquipEnchantTemplet.json` | `enhance.json` | enhanceFactor, tierFactor, expCurves, singularity, gemSlots, reforge (standalone file; `gemSlots` / `reforge` read by `gameRulesOf`, `packages/core/src/rules.ts`) |
+| `CharacterEvolutionTemplet.json`     | `progression.json`        | `evoUnlockLevel`: EvolutionLevel → unlock level (`gameRulesOf`) |
 | `ExpCharacterTemplet.json`           | `exp-character.json`      | array idx 1..120 → cumulative XP                       |
 | `CharacterMaxLevelTemplet.json`      | `char-level-max.json`     | `${star}|${step}` → {maxLevel, statModifierAfter100}   |
 | `ArchiveBonusTemplet.json`           | `archive-bonus.json`      | `CompleteCount` → codex level (1..11)                  |
@@ -553,7 +554,8 @@ to exhaustive.
 The budget applies to **every** branch; only the per-slot **ranking** differs (a
 `scoreOf` passed to `keepTopN`):
 1. **explicit priority** (Score or CP) → `priorityScoreOf`: `Σ priority × value /
-   ROLL_NORMS` over the non-combat-only rolls.
+   ROLL_NORMS` over the non-combat-only rolls (minus the % mains on an axis with no % variant,
+   `isPctRollWithoutNorm`; same in 3).
 2. **CP, no priority** → CP proxy (`cpEval` of the piece in the current build). In SOLVE CP,
    with or without a priority (branches 1 and 2), **pin** the equipped piece (the solve can
    never return a CP below the equipped one).
@@ -680,29 +682,30 @@ incremented wrongly, premature flush.
 ### 3.1 In-game tables referenced
 
 The raw source tables live in outerpedia's datamine; the app only ever sees
-the 20 derived artifacts. Refreshed **at launch** by `data-sync.ts`
+the 21 derived artifacts. Refreshed **at launch** by `data-sync.ts`
 (`apps/desktop/src`) in two modes:
 - **checkout** (dev / maintainer machine) — copy from a local outerpedia
   checkout (`data/generated/solver/`), guarded by the version.json hash
   (at an unchanged hash, only a differing version.json is copied), zero network;
-  all 20 files are read before anything is written: a missing or unreadable
+  all 21 files are read before anything is written: a missing or unreadable
   artifact refuses the sync and keeps the cache, like `data/sync.mjs` (same
   list, `apps/desktop/src/solver-files.json`);
-- **repo** (packaged build) — downloads the 20 artifacts from the public repo
+- **repo** (packaged build) — downloads the 21 artifacts from the public repo
   `Sevih/outerpedia` via the jsDelivr CDN, gated on the SHA of the latest
   commit (`api.github.com/.../commits/main`). Allows following patches
   **without publishing a new build**. Every downloaded artifact must parse as
   JSON, else nothing is written. Degrades gracefully offline (uses the
   already-cached `data/derived`, when complete).
 
-In both modes a cache counts only if all 20 files are there; writes go in two
+In both modes a cache counts only if all 21 files are there; writes go in two
 steps (every `.tmp`, then the renames, version.json last) and a write failure
 is an `error` status naming the file; one sync at a time (a call while a sync
 runs gets its promise).
 
 `data/sync.mjs` (the dev-time copy) finds the outerpedia checkout via the
-`OUTERPEDIA_PATH` env var, else a list of known local paths, and exits non-zero
-if the checkout or any of the 20 artifacts is missing or not JSON, before
+`OUTERPEDIA_PATH` env var, then `OUTERPEDIA_PATH` in `.env.local`, then the
+sibling `../outerpedia` checkout, and exits non-zero
+if the checkout or any of the 21 artifacts is missing or not JSON, before
 writing anything.
 
 `sub-ticks.json` (derived): per-tick values of the ATK/DEF/HP flat+% subs per
@@ -749,7 +752,7 @@ Builds tab, with a "drift" badge when a stat diverges.
 | `packages/core/test/parse.test.ts` | 11 tests — parser substats/main/talisman/EFF flat, scaling enchant, singularity |
 | `packages/core/test/equip.test.ts` | 11 tests — `equipItem`/`unequipItem`: set on empty slot, **displace** the occupied slot (same char), no-op (already equipped / unknown item / non-gear), `charUid "0"` = unequip, displacement scope (other char/other slot untouched), input **immutability** |
 | `packages/core/test/compose-stats.test.ts` | 56 tests — **stat-lock captures** reproducible without gear (Flamberge 8/8, Core Fusion Notia EFF, Aer 6/8, M.S.Ame white ATK/DEF/HP/EFF), `baseAtLevel` (lv1 = Min / lv100 = Max, LB tiers 105/110/120, independent floors, monotonicity), `sumEvoUpTo` (level gates 20…120, `min(TransStar, 6 + LB)` cap, monotonicity), `calcFinalStat` (two-stage trunc, codex on base only, trunc toward 0 + clamp, monotonicity), `composeCharStats` lv1→120 monotonicity over the committed roster, **term-by-term check against the client `CFormula.CalcFinalStat`** (exact-integer reference on 20 000 inputs, white sheet = base/evo/awakening only), data guards for the client terms the composer does not model, **Core Fusion**: passive at the captured fusion tier (Notia EFF at tiers 1 / 4 / 5, unknown tier = max, format 2 without `corePassive`), SPD rate applied last in agreement with the client at every level (Snow 138 / 141 / 144 / 148, Lisha 124), legacy `corePassive` fallback pinned |
-| `apps/renderer/test/solver.test.ts`     | 95 tests — gem pool/score/alloc/delta (+ eligibility filter), gem override equivalence, **set-bonus hoist equivalence**, cheap ratings (+ CRC clamp, **damage-stat scaling atk/def/hp + secondary additive**, **noCrit heroes**), score normalization (+ CRC clamp, **PEN clamp at 100%**), reforge sim (+ 6★ ascended budget, Talisman/EE rejection), top-K heap, STAT_TO_PRIORITY mapping, CP clamps (skills.first, ECDR), **`makeCpEvaluator` bit-identity**, **incremental bucket accumulator equivalence**, **worklist claims** (a FREE piece claimed by a higher-rank hero is excluded, claimed by the solving hero itself stays in), **"Maxed only" floor** (`maxedFloorOf` / `meetsMaxedFloor`: off / +10R6 / +10R9 / +15R9, the piece's own ceiling — a 5★ at +10 R5, a non-`unique` 6★ at +10 R6, no star = the mode's floor —, talisman gated on enhance only), **`collapseTalismanVariants`** (≤ k builds per 6-gear signature, sorted order, k ≤ 0 = off) |
+| `apps/renderer/test/solver.test.ts`     | 117 tests — gem pool/score/alloc/delta (+ eligibility filter), gem override equivalence, **set-bonus hoist equivalence**, cheap ratings (+ CRC clamp, **damage-stat scaling atk/def/hp + secondary additive**, **noCrit heroes**), score normalization (+ CRC clamp, **PEN clamp at 100%**), reforge sim (+ 6★ ascended budget, Talisman/EE rejection), top-K heap, STAT_TO_PRIORITY mapping, CP clamps (skills.first, ECDR), **`makeCpEvaluator` bit-identity**, **incremental bucket accumulator equivalence**, **worklist claims** (a FREE piece claimed by a higher-rank hero is excluded, claimed by the solving hero itself stays in), **"Maxed only" floor** (`maxedFloorOf` / `meetsMaxedFloor`: off / +10R6 / +10R9 / +15R9, the piece's own ceiling — a 5★ at +10 R5, a non-`unique` 6★ at +10 R6, no star = the mode's floor —, talisman gated on enhance only), **`collapseTalismanVariants`** (≤ k builds per 6-gear signature, sorted order, k ≤ 0 = off) |
 | `apps/renderer/test/gemsCapped.test.ts` | 16 tests — `allocateGemsCapped`: parity without crit gem, accept up to CHC 100 (overshoot ≤102), stop exactly at 100, total skip at cap, talisman/EE split, null delta if nothing useful, score ≤0 never taken |
 | `apps/renderer/test/workerCount.test.ts` | 12 tests — `resolveWorkerCount`: default `hardwareConcurrency-1`, override `gs.solver.workerCount` brought back to the core count, clamp ≥1, hard ceiling 64; `clampWorkerCount` (the rule shared with Settings) |
 | `apps/renderer/test/transfer.test.ts`   | 8 tests — backup round-trip (snapshot fidelity, empty maps), import merge (dedup by `id`, collision keeps the existing), replace (overwrite), bundle validation (kind/version/maps) |
@@ -760,12 +763,12 @@ Builds tab, with a "drift" badge when a stat diverges.
 | `apps/renderer/test/translateReco.test.ts` | 16 tests — reco→patch: mains (OR-union, key outside the registry skip+warn), effects (icons required, null skip+warn), talismans (`preferred`, unresolved skip+warn, whole family on the real `equipment.json`), sets (combo→plan 1:1, unresolved combo dropped entirely), substat priority (tiers→weights, bucket collision, unknown key) |
 | `apps/renderer/test/subValue.test.ts` | 5 tests — `flatVsPctTick`: verdict on both sides of the crossover, exact flat-equivalent, equality exactly at the crossover, %=0 tick guard |
 | `apps/renderer/test/dmgValue.test.ts` | 4 tests — `dmgTickGains`: descending sort, delta→gain monotonicity, CHC null if crit-cap, base 0 → empty |
-| `apps/renderer/test/buildAdvice.test.ts` | 22 tests — `computeAdvice` (Builds): no-gear silent, missing on a near-complete hero (≤2) vs silent WIP (early-return), sets (singleton / 3-of-4; free piece of the set in the inventory vs worn by another hero vs none), `poor` quality listed in one line, wasted caps — crit tolerated ≤102 / PEN >100 (rounded threshold >0), empty gem slots Talisman/EE + reach-+5 tip, aggregated upgrade (unused reforges / 6★ not ascended / below enhance cap), singular/plural wording |
+| `apps/renderer/test/buildAdvice.test.ts` | 24 tests — `computeAdvice` (Builds): no-gear silent, missing on a near-complete hero (≤2) vs silent WIP (early-return), sets (singleton / 3-of-4; free piece of the set in the inventory vs worn by another hero vs none vs reserved by the Worklist for another hero / for this one), `poor` quality listed in one line, wasted caps — crit tolerated ≤102 / PEN >100 (rounded threshold >0), empty gem slots Talisman/EE + reach-+5 tip, aggregated upgrade (unused reforges / 6★ not ascended / below enhance cap), singular/plural wording |
 | `apps/renderer/test/cpPrune.test.ts` | 23 tests — combo-budget & scorers: `keepTopN`/`keepTopPct`/`keepTopUnion` (top-N, required-set preservation, equipped-piece pin, min-stat floor retention), `priorityScoreOf`/`magnitudeScoreOf` (weighting, combat-only exclusion), `allocateComboBudget` (product bound, small slots kept whole, input order), CP proxy ranking high-CP gear, `cpStatWeights` (offensive ≫ dmg-reduce, weight ≥ 0) |
 | `apps/renderer/test/heroPriority.test.ts` | 21 tests — per-hero priority store: `rankOrder` / `isLowerPriority` (unranked < ranked, uniqueness, strict), `reorderRank` / `moveRankBefore` (contiguous 1..N positional insert, drag, clamp, immutability), `fillUnrankedByOrder` (keeps manual ranks, fills unranked by CP, compacts gaps, ignores stale uids) |
 | `apps/renderer/test/sheetMinors.test.ts` | 14 tests — sheet minors (2026-10 review): Speed set on base + evo + awakening (Claire 133, Faenan 137, Delta 146), bounded CHC and `critRateUncapped` (Regina `crc`, advice, `solveChunk` crit-cap reallocation), float32 CP (three sheets ±1 in double), `fromBuff` flats in `buffFlat` (ATK, OAT_ADD EFF, dominance), `composeMultStat` = `calcFinalStat` exactly (heroes × codex × values) |
 | `apps/renderer/test/dominance.test.ts` | 10 tests — `pruneDominatedForCp`: strict drop, ties/Pareto/groups kept, reforge projection, end-to-end top-CP equivalence via `solveChunk` |
-| `apps/renderer/test/statRegistry.test.ts` | 11 tests — stat registry (`STAT_AXES`): FinalStats coverage, `STAT_TO_PRIORITY` flat/%→axis bridge, design-token completeness, numeric parity snapshot, legacy-key migration |
+| `apps/renderer/test/statRegistry.test.ts` | 13 tests — stat registry (`STAT_AXES`): `PCT_ROLL_KEYS` = the `pct` variants, `magnitudeScoreOf` ignores a % main on a flat-only axis (Phantasm), FinalStats coverage, `STAT_TO_PRIORITY` flat/%→axis bridge, design-token completeness, numeric parity snapshot, legacy-key migration |
 | `apps/renderer/test/worklistPlan.test.ts` | 20 tests — `planWorklist` transaction planning: free-before-use ordering, contention flags (one copy wanted twice), **same hero + same slot**: only the newest entry (`createdAt`) is assigned, the older one exposed as `superseded` (and the `equipAssignments` fold hands over the newer piece), cycles applicable atomically (only the cycle's members; an entry depending on one is ordered after it), applied/stale changes excluded, empty plan; `worklistClaims` (solver reservations): each unapplied change's target → claiming hero, already-applied changes skipped, newest entry wins a double-claim, empty map without inventory |
 | `apps/renderer/test/deltaCp.test.ts` | 2 tests — `deltaCpLabel`: reforge `Off` → bare `ΔCP ±X`, no tooltip; active mode → `vs equipped (build at <mode>)` + tooltip |
 | `apps/renderer/test/talismanPreferred.test.ts` | 8 tests — `talismanEffectPicks` on the real contract (`precomputeContext`): owned preferred → pool narrowed to it (variants included; the advice's family: only a 5★ owned → it, no member → whole pool), not owned or dropped by another filter (class, "equipped" scope) → whole pool, unowned `required` → empty pool, `excluded`, keep current locked, absent field → whole pool |
@@ -855,5 +858,6 @@ packages/core/src/
 ├── stats.ts                       ← resolveStat (OptionID → ResolvedStat)
 ├── parse.ts                       ← parseInventory (raw → Inventory)
 ├── compose-stats.ts               ← composeCharStats (no-gear stats per hero)
+├── rules.ts                       ← gameRulesOf / DEFAULT_RULES (gem slots, reforges, evolutions read from the contract)
 └── index.ts                       ← public re-exports
 ```
