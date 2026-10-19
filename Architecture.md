@@ -23,14 +23,17 @@ by hand (manual import).
   from a Web Worker, a CLI, or the desktop shell. (The combination solver itself lives
   in `apps/renderer/src/lib/solver/`, not in core.)
 - **apps/renderer** — Vite + React. Loads the JSON, drives the engine, renders results.
-  Screens: **Home** (account dashboard + gear-quality distribution + update center),
-  **Inventory** (table + per-piece detail), **Builds** (equipped/composed roster + Optimize→),
-  **Builder** (the solver), **Worklist** (cross-hero queue of gear changes — the Builder's
+  Screens: **Home** (account dashboard + gear-quality distribution + update center,
+  `screens/home/`, its numbers computed by the pure `lib/homeStats.ts`), **Inventory** (table +
+  per-piece detail, `screens/inventory/`), **Builds** (equipped/composed roster + Optimize→),
+  **Builder** (the solver — `screens/builder/`: one module per panel, the solve state in the
+  `useSolverSession` hook), **Worklist** (cross-hero queue of gear changes — the Builder's
   "+ Worklist" pushes a build's per-slot diff here as a checklist, `equipPieces` applies it
-  locally), plus a tabbed **Settings** modal. The gear detail panel
-  (`design/GearDetail.tsx`) is shared between Inventory and the Builds hover tooltip.
+  locally), plus a tabbed **Settings** modal (`design/settings/`, one pane per file). The gear
+  detail panel (`design/GearDetail.tsx`) is shared between Inventory and the Builds hover tooltip.
   Heavy solves fan out across a **pool of Web Workers** (size = `hardwareConcurrency - 1`,
-  override `gs.solver.workerCount`, hard cap 64) that import the pure engine modules in
+  override `gs.solver.workerCount` clamped to the core count, hard cap 64 — one rule,
+  `clampWorkerCount`) that import the pure engine modules in
   `apps/renderer/src/lib/solver/`. See [Solver](Solver) for the solver pipeline + UI
   panels, and [Engine Reference](Engine-Reference) for the full formula + data-pipeline reference.
 - **apps/desktop** — Electron shell that hosts the renderer. `main.ts` boots a local
@@ -42,9 +45,12 @@ by hand (manual import).
   **syncs the derived game data from the public `Sevih/outerpedia` repo** (`data-sync.ts`
   dual-mode checkout/repo, SHA-gated download of the 20 `data/generated/solver/*.json`
   artifacts emitted by outerpedia's datagen ; shared `/img/*` handler `img-cache.ts`
-  cascading bundled sprites→checkout→disk cache→R2 bucket `img.outerpedia.com`) so the
+  cascading bundled sprites→checkout→disk cache→R2 bucket `img.outerpedia.com`, a cache entry
+  older than 7 days served then revalidated in the background) so the
   app follows game patches **without a new build**.
-  Packaging is live: `scripts/release.mjs` builds and publishes the installer via
+  Packaging is live: `scripts/release.mjs` refreshes `data/derived`, runs typecheck, tests and
+  lint against it (a failure stops before anything is published and reverts the version bump and
+  the stamped journals), then builds and publishes the installer via
   electron-builder (`--publish always`, `extraResources` for `data/`), and packaged builds
   auto-update in production (`updater.ts` / `setupAutoUpdate`). The installer bundles the
   plugin DLL; BepInEx itself is downloaded, checksum-verified, when the plugin is installed.

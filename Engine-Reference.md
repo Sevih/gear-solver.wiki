@@ -60,7 +60,7 @@ particular):
 | `CharacterMaxLevelTemplet.json`      | `char-level-max.json`     | `${star}|${step}` → {maxLevel, statModifierAfter100}   |
 | `ArchiveBonusTemplet.json`           | `archive-bonus.json`      | `CompleteCount` → codex level (1..11)                  |
 | `CharacterArchiveStatTemplet.json` (via `computeCharacterIngredients`) | `codex-curve.json` | codex level idx 0..11 → {atkPct, defPct, hpPct} |
-| `ExpCharacterTemplet.json` (col TrustExp) + `TrustBuffTemplet.json` | `trust-character.json`, `trust-buffs.json` | trust system data |
+| `ExpCharacterTemplet.json` (col TrustExp) + `TrustBuffTemplet.json` | `trust-character.json`, `trust-buffs.json` | trust system data; `trust-buffs.json` is synced with the contract but never loaded by the renderer (combat buffs, absent from the stat sheet) |
 | `datagen/lib/stat-keys.ts` (outerpedia; client rule `CUtilUI.IsPercentStat` / `GetStatValue`) | `stat-keys.json` | `ST_*` → `OAT_*` → {key (contract vocabulary: `atk`, `atkPct`, `chc`, `resRate`…), percent, abbr}; read by a test only (`packages/core/test/stat-keys.test.ts`), `GAME_STAT` stays the runtime table |
 
 Refresh after a game patch: `npm run data:sync` (`data/sync.mjs`, once
@@ -72,9 +72,9 @@ over the content of **every** derived file (name + body, fixed emit order), so i
 `loadDataVersion()` (`apps/renderer/src/data.ts`) and shown read-only in Settings → Data, after
 `resVersion` ("game 1.11.408 · …", the version of the loaded tables; absent from an old cache).
 The `hash` doesn't cover `resVersion`: at an unchanged `hash`, the sync rewrites version.json
-alone when its body differs. The `hash` is also the
-hook for a future localStorage cache invalidation after a patch (compare the `hash`, prune saved
-builds referencing vanished `pieceUids`).
+alone when its body differs. On a `hash`
+change, `reconcileDataHash` (`lib/storage/dataHash.ts`) prunes the filter presets and per-hero
+filters of the sets and effects the data no longer knows (cf. [Data Schema](Data-Schema#re-capture-cycle-after-a-game-patch)).
 
 
 ### 1.3 Parse (`packages/core/src/parse.ts`)
@@ -127,8 +127,9 @@ Files: [parse.ts](../packages/core/src/parse.ts),
 
 Output: `{noGearStats, intrinsicStats, scaling}` where `scaling` carries the
 per-axis ingredients (ATK/DEF/HP/EFF/RES) to allow adding gear later via
-`composeMultStat`, and `scaling.spd` = `{ value, buffPct }`, the speed before
-its rate and the rate (`noGearStats.spd` has already applied it).
+`composeMultStat`, and `scaling.spd` = `{ value, rateBase, buffPct }`, the speed
+before its rate, the part a gear rate multiplies (base + evo + IOT_STAT awakening,
+without the OAT_ADD buffs) and the rate (`noGearStats.spd` has already applied it).
 
 ### 1.5 Compose final stats (`apps/renderer/src/lib/composeBuild.ts`)
 
@@ -136,18 +137,25 @@ its rate and the rate (`noGearStats.spd` has already applied it).
 gear on top of the no-gear baseline. Covers:
 
 1. `aggregateGearBuckets(pieces, game, gemOverride?)` — aggregates mains/subs/sets
-   into three buckets: `flat`, `pct`, `buffPct` (matching the in-game CalcFinalStat
-   separation).
-2. Per-axis compound via `composeMultStat(scaling, gearFlat, gearPct, gearBuffPct)`
-   for ATK/DEF/HP/EFF/RES.
-3. Simple additive for CHC/CHD/PEN/DMG±/CritDmgRed. SPD: speed before rate
-   (`scaling.spd.value`) + gear flat + EE + set % (`floor(base × pct / 100)`),
-   then the buff rate applied once to that total (`applySpdRate`, same rule as
-   no-gear): `scaling.spd.buffPct` (hero) + `buffPct.spdRate` (the speed rate of
-   a gear `fromBuff`, Phantasm Necrosis −30%; `buffPct.spd` stays flat), i.e.
-   `trunc(total × (1000 + hero‰ + gear‰) / 1000)`; simple additive when the rate
+   into four buckets: `flat`, `pct`, then the `fromBuff` rates (`buffPct`) and
+   flats (`buffFlat`) — matching the in-game CalcFinalStat separation
+   (`BuffValueRate`, `BuffValue`).
+2. Per-axis compound via `composeMultStat(scaling, gearFlat, gearPct, gearBuffPct,
+   gearBuffFlat)` for ATK/DEF/HP/EFF/RES: a call to core's `calcFinalStat` (one copy
+   of the formula), `gearBuffFlat` added to `buffValue`.
+3. Simple additive for CHC/CHD/PEN/DMG±/CritDmgRed; CHC bounded to [0, 100] like the
+   client's sheet (`CStatValue.SetFinalValue`, [0, 1000] raw), the unbounded sum kept
+   in `critRateUncapped` for the crit-cap gem reallocation (`CRC_OVERSHOOT_CEIL`) and
+   the "wasted over the cap" advice. SPD: speed before rate (`scaling.spd.value`) +
+   gear flat + buff flat (`buffFlat.spd`, EE mains) + set %
+   (`floor(scaling.spd.rateBase × pct / 100)`: the item rate multiplies base + evo +
+   awakening, not the Skill_8 +10 SPD), then the buff rate applied once to that total
+   (`applySpdRate`, same rule as no-gear): `scaling.spd.buffPct` (hero) +
+   `buffPct.spdRate` (the speed rate of a gear `fromBuff`, Phantasm Necrosis −30%),
+   i.e. `trunc(total × (1000 + hero‰ + gear‰) / 1000)`; simple additive when the rate
    is zero. The RES rate of a `fromBuff` (Briareos's Ambition) lands in
-   `buffPct.effRes`, read as `gearBuffPct`.
+   `buffPct.effRes`, read as `gearBuffPct`; a flat `fromBuff` (ATK, OAT_ADD EFF) in
+   `buffFlat`, read as `gearBuffFlat`.
 4. **Gem override** (solver only): skip the subs of Talisman/EE and add the
    pre-aggregated `{flat, pct}` deltas in their place. See §2.4.
 
@@ -179,7 +187,8 @@ Persistence: the **renderer** runs the transform (it already holds core + the lo
 for the slot lookup), then POSTs the full rewritten snapshot to `POST /api/captured/user-item`
 (a dumb writer: validates `{ ItemList[] }` + `writeFileSync`s the captured `user_item.json`, refuses
 with 409 while the Steam plugin is live in a running game). Client: `apps/renderer/src/equip.ts`
-(`equipPiece`/`unequipPiece`). A Builder/Builds trigger UI is the remaining step.
+(`equipPieces` for the Builder's "Equip build" and the Worklist's Apply locally, `equipAssignments`
+for its Apply all).
 
 ---
 
@@ -220,17 +229,20 @@ diverges from floor on negative intermediates (rare but real on debuffs).
 |--------------|----------------------|---------------------------------------------------------|
 | baseValue    | sum_flat             | per-level base interpolation                            |
 | evoValue     | sum_flat             | sum of evolution rows                                   |
-| awakValue    | sum_flat             | geas IOT_STAT flat adds                                 |
+| awakValue    | sum_flat             | geas IOT_STAT flat adds (the only awakening source, every axis) |
 | awakPct      | sum_rate             | geas IOT_STAT % bonuses                                 |
 | transcendPct | sum_rate             | TranscendByStar.{atkPct,defPct,hpPct} row matching star |
 | gearPct      | sum_rate             | aggregated `pct.{atkPct,defPct,hpPct}` from gear        |
 | gearFlat     | combined             | aggregated `flat.{atk,def,hp}` from gear                |
-| buffValue    | combined             | OAT_ADD buffs (class passive +EFF, geas [141] +50 EFF, …) |
+| buffValue    | combined             | OAT_ADD buffs (class, skill_8, geas IOT_BUFF, skill / core passives: class +EFF, geas [141] +50 EFF; 0 on ATK/DEF/HP in today's data) + gear `buffFlat.*` |
 | buffPct      | part2 (outermost)    | classPassive + skill_8 + geas IOT_BUFF + skill passives + gear `buffPct.*` |
 | codexPct    | codex term, baseValue| archive bonus                                           |
 
-**SPD** (`scaling.spd`): only the outer stage is modelled —
-`final = trunc((speed before rate + gear) × (1000 + buffPct) / 1000)`, where
+**SPD** (`scaling.spd`): the item rate (Speed set, OAT_RATE) multiplies
+`rateBase` = base + evo + IOT_STAT awakening, the client's `sum_flat` — the OAT_ADD
+buffs (Skill_8 +10 SPD of Claire, Faenan, Delta…) stay in `combined`: Claire in 4P
+Speed = `trunc(99 × 1.25)` + 10 = 133, not `trunc(109 × 1.25)` = 136. Then the outer
+stage — `final = trunc((speed before rate + gear) × (1000 + buffPct) / 1000)`, where
 `buffPct` is the sum of the sheet's speed rates (the core passive at the fusion tier,
 fused Snow / Lisha 43‰, plus the gear's `buffPct.spdRate`, Phantasm Necrosis −300‰:
 fused Snow holding the weapon = `trunc(total × 0.743)`). Snow lv1 = `trunc(133 × 1.043)` = 138,
@@ -245,12 +257,17 @@ Reverse-engineered from `CalcBattlePower` (libil2cpp.so 1.4.9, RVA `0x2C59EE4`;
 `0x2CB1D08` in 1.4.14, signature unchanged), validated 0-diff
 on 5 chars (LB0/1/2/3). Implementation: [cp.ts](../apps/renderer/src/lib/solver/cp.ts).
 
+**Float32**: the client computes in `float`; every operation is ported as is, in its
+order, under `Math.fround`, constants included (`1.7f`, `1.05f`, `0.15f`, `0.25f`,
+`0.001f`), like outerpedia's `calcNoGearBattlePower` (0 difference with it over 200,000
+drawn sheets). The raw inputs (display × 10) are rounded to integers, as on the client.
+In double, ±1 on ~0.5% of the sheets.
+
 **SOLVE CP hot path**: `makeCpEvaluator(consts)` pre-captures the per-solve constant
 additive bonuses (`starBonus`, `skillSum`, `eeBp`, `fusionBp` — all exact integers) and
 returns a closure `(stats, talisman) → cp`. Avoids the per-combo `CpArgs` object allocation
-and the constant re-derivation. **Bit-identical** to `calcBattlePower`: the hoisted
-constants are integers (lossless summation) and the final sum order is preserved. Dedicated
-identity test.
+and the constant re-derivation. **Bit-identical** to `calcBattlePower`: same `cpFrom`, the
+hoisted constants are integers (exact in float32). Dedicated identity test.
 
 **Critical conventions**:
 - **CRC capped at 100%** BEFORE entering the formula.
@@ -258,7 +275,7 @@ identity test.
   The code receives the display value and multiplies by 10 internally.
 - EFF/RES: integer display direct.
 
-**Formula**:
+**Formula** (each step rounded to float32, see above):
 ```
 critF =  sumCd < 2001 ? sumCd / 1000
                       : 2.0 × (1 − (1 − x)²) + 2.5  where x = min((sumCd-2000)/2500, 1)
@@ -282,7 +299,7 @@ eeBp      = ee ? ee.enhanceLevel × 100 + 300 : 0
 ooBp      = ooparts ? ooparts.enhanceLevel × 100 + (ooparts.star ?? 0) × 50 : 0
 fusionBp  = fused ? 5000 : 0
 
-CP = floor(atkPart + defPart + starBonus + skillSum × 100 + eeBp + ooBp + fusionBp)
+CP = floor(((((atkPart + defPart) + (starBonus + skillSum × 100)) + eeBp) + ooBp) + fusionBp)
 ```
 
 **`max(0, level − 1)` per skill**: the 4 skills start at Lv1 in-game (max
@@ -348,8 +365,10 @@ for any `TARGET_DEF`.
 Conventions:
 - `CRC` and `CHD` are in **DISPLAY percent** (35 = 35%); the /100 divisor makes
   them decimal for the products.
-- **CRC capped at 100%** in-game — overflow wasted. The raw value stays in
-  `FinalStats.critRate` for the UI display.
+- **CRC capped at 100%** in-game — overflow wasted. `FinalStats.critRate` is
+  already bounded to [0, 100] (sheet, display, filters, Regina's `crc` secondary
+  scaling); the raw sum is in `critRateUncapped` (crit-cap gems, "wasted over the
+  cap" advice).
 - **PEN capped at 100%** — `PPR` (PiercePowerRate) caps at 1000‰ in-game (§1.2).
   The `PiercePower` flat is not modeled (rare on builds).
 - **30% DR floor** — `CheckDamageRate` clamps `rate = Max(rate, 300)`
@@ -362,7 +381,7 @@ term drops out of every offensive rating, and `mcd` ("assume 100% CHC") falls ba
 non-crit hit (`mcdFactor === drFactor`) since there's no crit ceiling to reach. Without
 this the solver rewarded CHC/CHD a no-crit hero can never cash in. `noCrit` comes from
 `meta.noCrit`, propagated through the solve context like `dmgStat`/`dmgSec`. **CP is not
-affected**: `calcBattlePower` stays a faithful in-game mirror (which uses raw crc), so
+affected**: `calcBattlePower` stays a faithful in-game mirror (the sheet's CHC, bounded at 100%), so
 SOLVE CP still maximizes the game's real CP number.
 
 **Not included** in the ratings (defender-dependent, out of build-trait scope):
@@ -393,7 +412,7 @@ Rhona S3 ×1.67, K S2-burst 1 ×2.39, Primine S1 ×0.86 — exact.
 ### 2.4 Score (`ratings.ts::computeScore`)
 
 ```
-Score = round(Σ over priority[key] × (effective(finalStats[key]) / STAT_NORMS[key]) × 100)
+Score = Σ over priority[key] × (effective(finalStats[key]) / STAT_NORMS[key]) × 100
   where effective(v) = key === "critRate" ? min(v, 100) : v
 ```
 
@@ -402,6 +421,8 @@ Score = round(Σ over priority[key] × (effective(finalStats[key]) / STAT_NORMS[
 - Normalization makes stats of different magnitude (HP in thousands vs CHC in
   percents) comparable.
 - ×100 scaling to make the Scores readable (~50-500 typical).
+- **Unrounded**: it is the sort key (heap + merge, ties broken by `pieceUids`);
+  the table and the library round it for display only.
 - Negative Score possible (priority -1 on a high stat).
 - **CRC clamped at 100%**: overflow doesn't count in the score (consistent with
   the in-game cap and with the clamp in `computeCheapRatings`).
@@ -496,21 +517,23 @@ then by `value / ROLL_NORMS`. Key carried by `ScoredGem.fill`, same walk
 (`pickOrder`) in all four allocators; a filler crit gem follows the same skip at
 the CHC cap. No filling without any priority (fallback below).
 
-**Pre-aggregation**: `aggregateGemDelta(scored, ts, ee)` returns a `{flat, pct}`
-directly consumable by `aggregateGearBuckets`. Avoids N×10 `resolveStat` calls
+**Pre-aggregation**: `allocateGems(scored, ts, ee)` returns the displayed split
+and its `{flat, pct}`, directly consumable by `aggregateGearBuckets`. Avoids N×10 `resolveStat` calls
 in the hot loop.
 
 **Fallback by mode**:
 - **SOLVE** + empty priority → all scores collapse to 0 →
-  `aggregateGemDelta` returns `null` → `computeFinalStats` without override →
+  `allocateGems` returns a `null` delta → `computeFinalStats` without override →
   fallback on the pieces' `subs` (= currently socketed gems).
   Preserves the in-game-equivalent stat when the player has expressed no intent.
 - **SOLVE CP** + empty priority → the "priority" passed to `scoreGemPool` is the
   **CP-weight vector** `cpStatWeights(...)`: ΔCP from a ROLL_NORM-sized bump of
   each stat, evaluated at the hero's current build (a stat already at its CP cap,
-  e.g. CRC ~100%, weighs ~0). `scoreGemPool` itself is always called with
-  `allowZeroPriority: false`. The greedy then picks the gems that actually
-  maximize CP. Necessary because "max CP" implies "use the best gems available" —
+  e.g. CRC ~100%, weighs ~0), which orders the pool; the allocation then goes
+  through `allocateGemsByCp`: gem by gem, the one that raises most the CP of the
+  equipped build with the gems already placed (re-weighed at each step, CHC cap
+  included; a gem that adds no CP only once the useful ones are exhausted), once
+  per variant per solve. Necessary because "max CP" implies "use the best gems available" —
   ranking by raw magnitude favored big-number dmg-reduce/flat gems that barely
   move CP, and preserving the current gems would silently disable gem
   optimization for the typical CP-mode use case.
@@ -531,8 +554,9 @@ The budget applies to **every** branch; only the per-slot **ranking** differs (a
 `scoreOf` passed to `keepTopN`):
 1. **explicit priority** (Score or CP) → `priorityScoreOf`: `Σ priority × value /
    ROLL_NORMS` over the non-combat-only rolls.
-2. **CP, no priority** → CP proxy (`cpEval` of the piece in the current build) +
-   **pin** the equipped piece (the solve can never return a CP below the equipped one).
+2. **CP, no priority** → CP proxy (`cpEval` of the piece in the current build). In SOLVE CP,
+   with or without a priority (branches 1 and 2), **pin** the equipped piece (the solve can
+   never return a CP below the equipped one).
 3. **Score, no priority** → `magnitudeScoreOf` (raw roll magnitude): no objective,
    but the product still has to be bounded.
 
@@ -540,7 +564,7 @@ The budget applies to **every** branch; only the per-slot **ranking** differs (a
 represented in the budget slice, `keepTopN` re-adds its **single top-scoring member**
 outside the budget (one member per slot is enough to form the set; re-adding ALL
 members — the old behavior — blew the budget back to the full pre-prune pools).
-Pinned UIDs (the equipped piece — CP-without-priority branch only) are also always
+Pinned UIDs (the equipped piece — SOLVE CP only) are also always
 re-added. Without the set guard, a low-score member of a required set would be
 eliminated → `checkSetsFeasible` would silently kill every combo ("no builds"
 without a clue). The effective pool can thus slightly exceed the budget share —
@@ -667,8 +691,14 @@ the 20 derived artifacts. Refreshed **at launch** by `data-sync.ts`
 - **repo** (packaged build) — downloads the 20 artifacts from the public repo
   `Sevih/outerpedia` via the jsDelivr CDN, gated on the SHA of the latest
   commit (`api.github.com/.../commits/main`). Allows following patches
-  **without publishing a new build**. Degrades gracefully offline (uses the
-  already-cached `data/derived`).
+  **without publishing a new build**. Every downloaded artifact must parse as
+  JSON, else nothing is written. Degrades gracefully offline (uses the
+  already-cached `data/derived`, when complete).
+
+In both modes a cache counts only if all 20 files are there; writes go in two
+steps (every `.tmp`, then the renames, version.json last) and a write failure
+is an `error` status naming the file; one sync at a time (a call while a sync
+runs gets its promise).
 
 `data/sync.mjs` (the dev-time copy) finds the outerpedia checkout via the
 `OUTERPEDIA_PATH` env var, else a list of known local paths, and exits non-zero
@@ -721,19 +751,22 @@ Builds tab, with a "drift" badge when a stat diverges.
 | `packages/core/test/compose-stats.test.ts` | 56 tests — **stat-lock captures** reproducible without gear (Flamberge 8/8, Core Fusion Notia EFF, Aer 6/8, M.S.Ame white ATK/DEF/HP/EFF), `baseAtLevel` (lv1 = Min / lv100 = Max, LB tiers 105/110/120, independent floors, monotonicity), `sumEvoUpTo` (level gates 20…120, `min(TransStar, 6 + LB)` cap, monotonicity), `calcFinalStat` (two-stage trunc, codex on base only, trunc toward 0 + clamp, monotonicity), `composeCharStats` lv1→120 monotonicity over the committed roster, **term-by-term check against the client `CFormula.CalcFinalStat`** (exact-integer reference on 20 000 inputs, white sheet = base/evo/awakening only), data guards for the client terms the composer does not model, **Core Fusion**: passive at the captured fusion tier (Notia EFF at tiers 1 / 4 / 5, unknown tier = max, format 2 without `corePassive`), SPD rate applied last in agreement with the client at every level (Snow 138 / 141 / 144 / 148, Lisha 124), legacy `corePassive` fallback pinned |
 | `apps/renderer/test/solver.test.ts`     | 95 tests — gem pool/score/alloc/delta (+ eligibility filter), gem override equivalence, **set-bonus hoist equivalence**, cheap ratings (+ CRC clamp, **damage-stat scaling atk/def/hp + secondary additive**, **noCrit heroes**), score normalization (+ CRC clamp, **PEN clamp at 100%**), reforge sim (+ 6★ ascended budget, Talisman/EE rejection), top-K heap, STAT_TO_PRIORITY mapping, CP clamps (skills.first, ECDR), **`makeCpEvaluator` bit-identity**, **incremental bucket accumulator equivalence**, **worklist claims** (a FREE piece claimed by a higher-rank hero is excluded, claimed by the solving hero itself stays in), **"Maxed only" floor** (`maxedFloorOf` / `meetsMaxedFloor`: off / +10R6 / +10R9 / +15R9, the piece's own ceiling — a 5★ at +10 R5, a non-`unique` 6★ at +10 R6, no star = the mode's floor —, talisman gated on enhance only), **`collapseTalismanVariants`** (≤ k builds per 6-gear signature, sorted order, k ≤ 0 = off) |
 | `apps/renderer/test/gemsCapped.test.ts` | 16 tests — `allocateGemsCapped`: parity without crit gem, accept up to CHC 100 (overshoot ≤102), stop exactly at 100, total skip at cap, talisman/EE split, null delta if nothing useful, score ≤0 never taken |
-| `apps/renderer/test/workerCount.test.ts` | 7 tests — `resolveWorkerCount`: default `hardwareConcurrency-1`, override `gs.solver.workerCount`, clamp ≥1, hard ceiling 64 |
+| `apps/renderer/test/workerCount.test.ts` | 12 tests — `resolveWorkerCount`: default `hardwareConcurrency-1`, override `gs.solver.workerCount` brought back to the core count, clamp ≥1, hard ceiling 64; `clampWorkerCount` (the rule shared with Settings) |
 | `apps/renderer/test/transfer.test.ts`   | 8 tests — backup round-trip (snapshot fidelity, empty maps), import merge (dedup by `id`, collision keeps the existing), replace (overwrite), bundle validation (kind/version/maps) |
 | `apps/renderer/test/solveChunk.test.ts` | 4 tests — end-to-end `solveChunk` (hand-built `SolveContext`): **mid-tree set prune** (req-4pc → 1 scored combo vs 16 brute-force; infeasible → 0), **solver↔Builds 0-diff**, **chunk partition equivalence** (union of N chunks = single-chunk run, no combo lost or duplicated) |
+| `apps/renderer/test/solveChunkCritCap.test.ts` | 3 tests — `solveChunk` crit-cap path (`critRate` priority + crit gems): each build gets `allocateGemsReachingCap`'s gems for its pre-gem CHC, sheet + CP = independent recompose, default allocation kept (same object) when the delta is equal, below / on / above the cap, 4- and 5-slot talismans; union of 2 chunks = single chunk |
+| `apps/renderer/test/orchestratorFlow.test.ts` | 10 tests — `SolverOrchestrator` with a fake `Worker` (`vi.mock` of the `?worker` import): one `onResult` once every dispatched chunk answered (fewer chunks than workers included), stale output of a superseded solve dropped (`solveId`), `cancel`, `onerror` crash (during a solve / idle), estimate (stale response dropped, `null` on a failed precompute, crash without a banner, superseded by a solve) |
 | `apps/renderer/test/setPlans.test.ts`   | 26 tests — chip expansion (`setPicksToPlans`), `planSetIds`, `planSlots`, `planFeasible` (multi-cond sum), `setsFeasible` OR + leaf-validation at `remaining 0`, mono-plan req-4pc parity, **`armorSetWhitelist`** (full vs partial prune × broken on/off), **`allSetsComplete`** |
-| `apps/renderer/test/translateReco.test.ts` | 16 tests — reco→patch: mains (OR-union), effects (icons required, null skip+warn), talismans (`preferred`, unresolved skip+warn, whole family on the real `equipment.json`), sets (combo→plan 1:1, unresolved combo dropped entirely), substat priority (tiers→weights, bucket collision, unknown key) |
+| `apps/renderer/test/translateReco.test.ts` | 16 tests — reco→patch: mains (OR-union, key outside the registry skip+warn), effects (icons required, null skip+warn), talismans (`preferred`, unresolved skip+warn, whole family on the real `equipment.json`), sets (combo→plan 1:1, unresolved combo dropped entirely), substat priority (tiers→weights, bucket collision, unknown key) |
 | `apps/renderer/test/subValue.test.ts` | 5 tests — `flatVsPctTick`: verdict on both sides of the crossover, exact flat-equivalent, equality exactly at the crossover, %=0 tick guard |
 | `apps/renderer/test/dmgValue.test.ts` | 4 tests — `dmgTickGains`: descending sort, delta→gain monotonicity, CHC null if crit-cap, base 0 → empty |
-| `apps/renderer/test/buildAdvice.test.ts` | 16 tests — `computeAdvice` (Builds): no-gear silent, missing on a near-complete hero (≤2) vs silent WIP (early-return), sets (singleton / 3-of-4), wasted caps — crit tolerated ≤102 / PEN >100 (rounded threshold >0), empty gem slots Talisman/EE + reach-+5 tip, aggregated upgrade (unused reforges / 6★ not ascended / below enhance cap), singular/plural wording |
+| `apps/renderer/test/buildAdvice.test.ts` | 22 tests — `computeAdvice` (Builds): no-gear silent, missing on a near-complete hero (≤2) vs silent WIP (early-return), sets (singleton / 3-of-4; free piece of the set in the inventory vs worn by another hero vs none), `poor` quality listed in one line, wasted caps — crit tolerated ≤102 / PEN >100 (rounded threshold >0), empty gem slots Talisman/EE + reach-+5 tip, aggregated upgrade (unused reforges / 6★ not ascended / below enhance cap), singular/plural wording |
 | `apps/renderer/test/cpPrune.test.ts` | 23 tests — combo-budget & scorers: `keepTopN`/`keepTopPct`/`keepTopUnion` (top-N, required-set preservation, equipped-piece pin, min-stat floor retention), `priorityScoreOf`/`magnitudeScoreOf` (weighting, combat-only exclusion), `allocateComboBudget` (product bound, small slots kept whole, input order), CP proxy ranking high-CP gear, `cpStatWeights` (offensive ≫ dmg-reduce, weight ≥ 0) |
 | `apps/renderer/test/heroPriority.test.ts` | 21 tests — per-hero priority store: `rankOrder` / `isLowerPriority` (unranked < ranked, uniqueness, strict), `reorderRank` / `moveRankBefore` (contiguous 1..N positional insert, drag, clamp, immutability), `fillUnrankedByOrder` (keeps manual ranks, fills unranked by CP, compacts gaps, ignores stale uids) |
+| `apps/renderer/test/sheetMinors.test.ts` | 14 tests — sheet minors (2026-10 review): Speed set on base + evo + awakening (Claire 133, Faenan 137, Delta 146), bounded CHC and `critRateUncapped` (Regina `crc`, advice, `solveChunk` crit-cap reallocation), float32 CP (three sheets ±1 in double), `fromBuff` flats in `buffFlat` (ATK, OAT_ADD EFF, dominance), `composeMultStat` = `calcFinalStat` exactly (heroes × codex × values) |
 | `apps/renderer/test/dominance.test.ts` | 10 tests — `pruneDominatedForCp`: strict drop, ties/Pareto/groups kept, reforge projection, end-to-end top-CP equivalence via `solveChunk` |
 | `apps/renderer/test/statRegistry.test.ts` | 11 tests — stat registry (`STAT_AXES`): FinalStats coverage, `STAT_TO_PRIORITY` flat/%→axis bridge, design-token completeness, numeric parity snapshot, legacy-key migration |
-| `apps/renderer/test/worklistPlan.test.ts` | 20 tests — `planWorklist` transaction planning: free-before-use ordering, contention flags (one copy wanted twice), **same hero + same slot**: only the newest entry (`createdAt`) is assigned, the older one exposed as `superseded` (and the `equipAssignments` fold hands over the newer piece), cycles applicable atomically, applied/stale changes excluded, empty plan; `worklistClaims` (solver reservations): each unapplied change's target → claiming hero, already-applied changes skipped, newest entry wins a double-claim, empty map without inventory |
+| `apps/renderer/test/worklistPlan.test.ts` | 20 tests — `planWorklist` transaction planning: free-before-use ordering, contention flags (one copy wanted twice), **same hero + same slot**: only the newest entry (`createdAt`) is assigned, the older one exposed as `superseded` (and the `equipAssignments` fold hands over the newer piece), cycles applicable atomically (only the cycle's members; an entry depending on one is ordered after it), applied/stale changes excluded, empty plan; `worklistClaims` (solver reservations): each unapplied change's target → claiming hero, already-applied changes skipped, newest entry wins a double-claim, empty map without inventory |
 | `apps/renderer/test/deltaCp.test.ts` | 2 tests — `deltaCpLabel`: reforge `Off` → bare `ΔCP ±X`, no tooltip; active mode → `vs equipped (build at <mode>)` + tooltip |
 | `apps/renderer/test/talismanPreferred.test.ts` | 8 tests — `talismanEffectPicks` on the real contract (`precomputeContext`): owned preferred → pool narrowed to it (variants included; the advice's family: only a 5★ owned → it, no member → whole pool), not owned or dropped by another filter (class, "equipped" scope) → whole pool, unowned `required` → empty pool, `excluded`, keep current locked, absent field → whole pool |
 | `apps/renderer/test/heroTracker.test.ts` | 11 tests — `buildHeroTrackerExport` (outerpedia hero-tracker export): versioned envelope keyed by base hero id, level/affinity resolved from the XP curves (floors lv5 / aff 1), EE level taken from the owned EE item (best copy, non-EE gear ignored), fused hero under its base id + nested `core_fusion` block (omitted when unfused, tier 1 when the level is missing), `transcend_star` clamped to base rarity and out-of-range values clamped, unknown hero still exported |
@@ -803,15 +836,17 @@ apps/renderer/src/
 │       ├── orchestrator.ts         ← pool of Web Workers, fan-out/in, merge top-N
 │       ├── engine.ts               ← prepareContext + solveChunk + finalizeBuilds + simulateReforges + TopKHeap
 │       ├── setPlans.ts             ← setsFeasible + armorSetWhitelist + allSetsComplete (set OR-of-AND model)
-│       ├── gems.ts                 ← buildGemPool + scoreGemPool + aggregateGemDelta + allocateGems + gemSlotsOf
+│       ├── builderFilters.ts       ← SolverFilters + Builder reducer + INITIAL_FILTERS + buildSolveFilters
+│       ├── gems.ts                 ← buildGemPool + scoreGemPool + allocateGems + allocateGemsByCp + gemSlotsOf
 │       ├── ratings.ts              ← computeCheapRatings + computeScore + STAT_NORMS + ROLL_NORMS + STAT_TO_PRIORITY
 │       └── cp.ts                   ← calcBattlePower + makeCpEvaluator
 ├── workers/
 │   └── solver.worker.ts            ← IPC adapter, MessageChannel yield
 └── screens/
-    ├── InventoryScreen.tsx         ← gear table + detail
+    ├── inventory/                  ← InventoryScreen.tsx (gear table) + filters.ts, FilterModal, VirtualGearGrid, ItemDetail…
     ├── BuildsScreen.tsx            ← per-hero current build cards (uses calcBattlePower)
-    └── BuilderScreen.tsx           ← reducer SolverFilters + all panels + orchestrator wiring + Library sidebar
+    └── builder/                    ← BuilderScreen.tsx (useReducer(SolverFilters) + layout) + useSolverSession.ts
+                                      (orchestrator wiring) + one module per panel, ResultsTable, RightSidebar (Library)…
 
 packages/core/src/
 ├── types.ts                       ← GearPiece, Character, Inventory, StatType, RolledStat

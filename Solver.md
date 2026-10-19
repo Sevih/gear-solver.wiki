@@ -147,8 +147,9 @@ bounded (else full cartesian) → we keep the fullest-rolled pieces per slot.
 Required-set protection: for each `req-2pc`/`req-4pc` set not already represented
 in the budget slice, `keepTopN` re-adds **its single top-scoring member** outside
 the budget — identically for all three keys. Re-adding *all* members (the old
-behavior) blew the budget back up. The equipped-piece **pin** exists only in
-branch (b) (SOLVE CP without priority).
+behavior) blew the budget back up. The equipped-piece **pin** applies to every
+SOLVE CP, branch (a) with a priority as well as branch (b): the ranking differs,
+not the "never below the equipped CP" guarantee. SOLVE (Score) pins nothing.
 
 ### Phase 4 — Cartesian + set-prune
 Nested-loop enumeration: `weapon × helmet × armor × gloves × boots × accessory × ooparts`.
@@ -173,14 +174,21 @@ For each combo that passes phase 4:
    gets `noCrit=true` → `pCrit=0` (the CHD term drops out) and `mcd` falls back to the
    non-crit hit: CHC/CHD no longer inflate its ratings. In SOLVE CP with no rating-band
    filter other than Score, the 8 products are **deferred** to `finalizeBuilds` (top-N
-   only) — the heap sorts by CP. CP itself stays a faithful in-game mirror (its formula uses raw crc).
-4. **Score**: `Σ priority × (final / STAT_NORMS) × 100`.
+   only) — the heap sorts by CP. CP itself stays a faithful in-game mirror (the sheet's CHC, bounded at 100%).
+4. **Score**: `Σ priority × (final / STAT_NORMS) × 100`, **unrounded** (it is the sort key; the
+   table rounds it for display only — rounded, two close builds used to tie).
 5. **Rating filter**: same as the stat filter, on ratings + score.
 6. **CP / upg**: CP is computed in SOLVE CP, OR in SOLVE as soon as a CP filter is set
    (the filter then rejects early). If an `upg` filter is set, it is also evaluated here
    (from the pre-resolved equipped loadout). Both filter **before** the push, so the
    heap contains only valid builds.
-7. **Push** into a fixed-size min-heap (`TopKHeap`, K=1000 by default) keyed by `score` or `cp` depending on the mode.
+7. **Push** into a fixed-size min-heap (`TopKHeap`, K=1000 by default) keyed by `score` or `cp` depending on the mode,
+   ties broken by `pieceUids` (`compareBuilds`, the same order as the merge: one result whatever the
+   split across workers). The heap also caps **talisman variants**: at most 3 builds per 6-gear
+   signature (`TALISMAN_VARIANTS_KEPT`); a build whose signature is full only replaces the worst of its
+   variants — otherwise a worker's top-K filled up with one gear × talismans and lost distinct
+   candidates before the merge. With **Allow broken sets** off, the worker also counts the armor
+   loadouts that rule alone rejected (`brokenSetsRejected`).
 
 ### Phase 6 — Finalize (worker side)
 - SOLVE CP: the top-K is already sorted on CP, returned as-is.
@@ -190,11 +198,18 @@ For each combo that passes phase 4:
   idempotent no-ops.
 
 ### Orchestrator side
-- Receives `{builds, permutations, searched}` from each worker.
-- Merges the top-Ks into a global buffer, final sort, **collapses talisman variants**
+- Receives `{builds, permutations, searched, brokenSetsRejected}` from each worker.
+- Merges the top-Ks into a global buffer, final sort (`compareBuilds`), **collapses talisman variants**
   (`collapseTalismanVariants`: at most 3 builds per 6-gear signature — gems are a global
   allocation, so same-gear talismans differ almost only by their main and used to drown the
-  top-N), slices the top-N (1000 by default), forwards to React.
+  top-N; each heap already applies the same cap, this pass covers a signature spread over several
+  workers when the talisman is the partition axis), slices the top-N (1000 by default), forwards to React.
+- A complete solve that is empty, with no combo reached (`permutations` 0) and loadouts rejected by
+  "Allow broken sets" off → `onResult` carries the cause `"brokenSets"` (`SolveEmptyCause`), shown by
+  the table (cf. § ResultsTable).
+- **A worker error** (`error` message or `onerror` crash): every worker is stopped and the builds of
+  the workers that already finished are **dropped** — they only cover their slices and would show as
+  the result of the whole search. `onError` only, no `onResult`: the table stays empty under the error.
 - Aggregates `permutations` + `searched` for the footer (sum of the per-worker counters).
 
 ---
@@ -203,7 +218,7 @@ For each combo that passes phase 4:
 
 The top panels (Hero, Stats, Sub tick value / Damage info, Options, filters,
 priority, mains, sets, effects) + the Actions/Library sidebar + the pinned footer. Each filter panel
-pushes its state into the `SolverFilters` reducer (`apps/renderer/src/screens/BuilderScreen.tsx`).
+pushes its state into the `SolverFilters` reducer (`apps/renderer/src/lib/solver/builderFilters.ts`, wired by `apps/renderer/src/screens/builder/BuilderScreen.tsx`).
 
 ### Hero
 Picker (searchable combobox) + portrait + 4 action buttons.
@@ -307,8 +322,8 @@ because they depend on the equipped loadout / a costly computation not available
 - **(clear)** button: `dispatch({type: "clearPriority"})`.
 
 When priority is uniformly 0: the pool is **still pruned** (phases 3b/3c, same
-combo budget). Gems: in SOLVE CP they **are reallocated** using the CP weights
-(`cpStatWeights` — cf. § Gems); only SOLVE Score keeps the currently socketed
+combo budget). Gems: in SOLVE CP they **are reallocated** by marginal CP gain on
+the equipped build (`allocateGemsByCp` — cf. § Gems); only SOLVE Score keeps the currently socketed
 gems (no reallocation).
 
 ### Main stats
@@ -365,7 +380,11 @@ the header (null → desc → asc → null). The **Columns** menu (show/hide col
 `gs.builder.cols`) opens from the toolbar button **or by right-clicking any column header**
 (`ColumnsMenu` controlled, `onContextMenu` on the header `<tr>`). Click on a row → the `BottomGearBand`
 shows the 8 pieces. `solving…` / error / **explicit empty state** (an `emptyReason`
-derived from `poolSizes` lists the slots that fell to 0 pieces after filters).
+derived from `poolSizes` lists the slots that fell to 0 pieces after filters, the EE aside: a hero without one solves
+without it; a client "Filter" that keeps no build shows "No build passes the current filter."; no slot empty
+but "Allow broken sets" off rejected every armor loadout (the orchestrator's `"brokenSets"` cause) → the table
+says so and suggests turning it back on or raising Top %). The selected build's "N slots change" header is
+re-read off the current inventory (`buildDiff`), not the solve-time `upg`: after Equip it drops to 0.
 
 ### BottomGearBand
 8 cards (compact mirror of the inventory) — one per slot. Each card shows name,
@@ -381,7 +400,8 @@ enhance level, slot icon, main stat, subs (with ticks). In addition:
   (applying steals it), 🟢 `equipped` if already on the current hero, `free` otherwise.
 - **Per-slot diff**: a card whose piece **differs from the equipped loadout** (same definition as
   `upg`) gets a **cyan edge** + a `← <replaced piece>` line (or `+ new slot` if the slot was empty).
-  The band header sums it up: **`N slots change`** + **`ΔCP ±X`** (`build.cp − currentCp`,
+  Proposed piece, worn piece and "slot changed" come from one function, `diffBuildVsLoadout`
+  (`lib/buildDiff.ts`), which Equip and + Worklist read too. The band header sums it up: **`N slots change`** + **`ΔCP ±X`** (`build.cp − currentCp`,
   `currentCp` = `calcBattlePower` of the equipped loadout). The build is counted in the results'
   reforge mode, the equipped gear as it is: outside `Off` the label names the base
   (`ΔCP +X vs equipped (build at +10R6)`, one-sentence tooltip — `deltaCpLabel`, `lib/deltaCp.ts`),
@@ -395,9 +415,11 @@ Em-dash when no build is selected.
 
 **Pool**: multiset of the non-null `gemSlots[]` of the **eligible** Talismans + EE in the inventory (gems are swappable in-game). Eligibility (`buildGemPool`) mirrors the piece-pool rule: the current hero's gear is always in; gear equipped on another hero is gated by `equippedScope` (`none`/`lower`/`all`); gear on an excluded hero is never counted. Without this gate, the solver would propose gems that require unequipping the Talisman/EE of an out-of-scope hero.
 
-**Scoring**: for each gem, `score = priority × (value / ROLL_NORMS)`. Normalized to allow cross-stat comparison. Sorted desc. **In SOLVE CP without a user priority**, the "priority" passed is not empty but the **CP weights** (`cpStatWeights`: ΔCP of a ROLL_NORM-sized bump of each stat, evaluated at the current build). Otherwise (raw `value/norm` ranking), the allocator preferred dmg-reduce/flat gems (big magnitude, ~0 CP) over atk/crit/pen gems → a CP solve could return **less** CP than the equipped build. A stat already at its CP cap (e.g. CRC ~100%) gets a ~0 weight.
+**Scoring**: for each gem, `score = priority × (value / ROLL_NORMS)`. Normalized to allow cross-stat comparison. Sorted desc. **In SOLVE CP without a user priority**, the "priority" passed is not empty but the **CP weights** (`cpStatWeights`: ΔCP of a ROLL_NORM-sized bump of each stat, evaluated at the current build). Otherwise (raw `value/norm` ranking), the allocator preferred dmg-reduce/flat gems (big magnitude, ~0 CP) over atk/crit/pen gems → a CP solve could return **less** CP than the equipped build. A stat already at its CP cap (e.g. CRC ~100%) gets a ~0 weight. These weights are linear (one bump per stat, ATK% weighed on a flat ATK bump): they order the pool, but the SOLVE CP allocation itself goes by marginal CP (below).
 
-**Allocation (default, fast path)**: greedy, K = `talismanSlots + eeSlots` (4 or 5 depending on `enhanceLevel`). We take the K first gems with `score > 0`, then, if slots are left, the **filler gems**. Pre-computed **once per talismanSlots variant** (4 or 5) in `prepareContext` — no re-computation in the hot loop.
+**Allocation (default, fast path)**: greedy, K = `talismanSlots + eeSlots` (4 or 5 depending on `enhanceLevel`). We take the K first gems with `score > 0`, then, if slots are left, the **filler gems**. A single allocator, `allocateGems`, returns the displayed split **and** the composed delta. Pre-computed **once per talismanSlots variant** (4 or 5) in `prepareContext` — no re-computation in the hot loop.
+
+**SOLVE CP without a priority — by marginal CP** (`allocateGemsByCp`): CP is not linear in the stats (ATK compounds, CHC caps at 100%), so the CP-weight order got it wrong (five DMG-reduce gems, 34,643 CP, vs 3 ATK% + 2 DMG-reduce, 35,044, on Ame). The gems are placed one at a time: each slot takes the gem that raises most the CP of the **equipped build** (the reference composition of `cpStatWeights`) with the gems already placed — re-weighed after each gem, crit cap included. Candidates: those of `pickOrder` (no negative priority, no filler under a `max`); copies of one id are weighed once per step; a tie keeps the `pickOrder` one. A gem that adds no CP is placed only once the useful gems are exhausted, in `pickOrder`. Cost: (slots × distinct ids) composes, once per variant per solve — not per combo. An explicit priority in SOLVE CP keeps the priority allocation.
 
 **Filling by the hero's useful stat**: with a partial priority (e.g. `{ critDmg: 3 }`), the gems of a stat without priority score `0`; they're no longer dropped but fill the free slots — a socketed gem takes nothing off the sheet, an empty slot does. Only gems scoring **exactly 0** fill (a negatively-prioritized stat is never socketed, nor a stat carrying a `max` in `statFilters`: it would push the build out of its band). Order: the relative `dmg` gain the gem brings (`gemDmgGains`, the `computeCheapRatings` model with `dmgStat` / `dmgSec` / `noCrit` — the one behind the "DMG per 1 %" panel), **weighed once per solve on the equipped build**; at zero gain (stat outside the model, CHC at the cap, CHC/CHD for a `noCrit` hero), by raw magnitude `value / ROLL_NORMS`. Carried by `ScoredGem.fill`, set by `scoreGemPool` and read by all four allocators (`pickOrder`: the priority gems in their order, then the fillers) — the displayed split and the composed delta can't diverge. Unchanged: SOLVE Score with no priority at all (`null` fallback below) and the build score (`computeScore` only reads the priority); in SOLVE CP without a priority, the gems with a zero CP weight fill by the same rule.
 
@@ -405,15 +427,15 @@ Em-dash when no build is selected.
 1. **Stage 1** — spend crit gems to **reach** the 100% CHC cap (as a priority, even if atk scores higher), overshoot ≤ one 3% gem.
 2. **Stage 2** — fill the rest **by priority, then by filler** (skipping any crit gem once the cap is reached, now wasted — a filler crit gem follows the same skip).
 
-The combo's pre-gem CHC is recovered from `fs.crc − defaultCrcGem` (crit rate is purely additive). We only **recompose** if the cap-aware delta differs from the default greedy (`gemDeltaEquals`) — often identical when crit gems already rank high. The case without a crc priority (e.g. SOLVE CP fallback, or filler crit gems) keeps the old anti-overshoot (`allocateGemsCapped`, triggered only if `fs.crc > 102`).
+The combo's pre-gem CHC is recovered from `fs.critRateUncapped − defaultCrcGem` (crit rate is purely additive; the unbounded sum, the sheet's CHC being bounded at 100). We only **recompose** if the cap-aware delta differs from the default greedy (`gemDeltaEquals`) — often identical when crit gems already rank high. The case without a crc priority (e.g. SOLVE CP fallback, or filler crit gems) keeps the old anti-overshoot (`allocateGemsCapped`, triggered only if `fs.critRateUncapped > 102`).
 
-**Pre-aggregation**: the gem contribution is converted into `{flat: {atk: 5, ...}, pct: {atkPct: 24, ...}}`. The compose just adds these deltas to the buckets after the piece aggregation. Avoids `resolveStat` × 10 gems × N combos.
+**Pre-aggregation**: the gem contribution is converted into `{flat: {atk: 5, ...}, pct: {atkPct: 24, ...}}`, returned by the allocator along with the split (`GemAllocation`). The compose just adds these deltas to the buckets after the piece aggregation. Avoids `resolveStat` × 10 gems × N combos.
 
 **`null` fallback**: in **SOLVE Score without a priority**, the priority is empty
 (no gem has a `score > 0`) → the delta is `null` → no `gemOverride` → the compose
 uses the **gems currently socketed on the Talisman + EE** (via `piece.subs`).
 This is intentional: without user intent, we respect the player's state.
-(SOLVE CP no longer falls into this: it uses the CP weights above.)
+(SOLVE CP no longer falls into this: it allocates by marginal CP, above.)
 
 ---
 
@@ -443,7 +465,8 @@ CP-weighted auto-prune (phase 3b) makes "max CP" playable with nothing tuned.
 1. **Pure engine, no React** (`engine.ts`, `gems.ts`, `ratings.ts`, `cp.ts`) — importable from any worker or test, no DOM or Suspense to drag around.
 
 2. **Worker pool = `hardwareConcurrency − 1`** (`resolveWorkerCount`, override
-   `gs.solver.workerCount`, hard cap 64) — one core left to the UI, the rest to
+   `gs.solver.workerCount` brought to [1, min(cores, 64)] by `clampWorkerCount`, the same
+   rule as the Settings input) — one core left to the UI, the rest to
    the search. The old fixed cap of 8 left many-core machines
    under-employed (8 workers / 32 threads = 25% CPU); the postMessage clone
    of inventory/game per worker is a *fixed* cost per solve, amortized over a solve
@@ -541,14 +564,21 @@ apps/renderer/src/
 │   │   └── filterPresets.ts        ← per-hero filter snapshots (localStorage)
 │   └── solver/
 │       ├── types.ts                ← SolveRequest / SolveBuild / WorkerOutput / SolveFilters
+│       ├── builderFilters.ts       ← SolverFilters + Builder reducer + INITIAL_FILTERS + buildSolveFilters
 │       ├── orchestrator.ts         ← Web Worker pool, fan-out/fan-in, top-N merge
 │       ├── engine.ts               ← prepareContext + solveChunk + finalizeBuilds + TopKHeap + simulateReforges
 │       ├── setPlans.ts             ← setsFeasible + armorSetWhitelist + allSetsComplete (set OR-of-AND model)
-│       ├── gems.ts                 ← buildGemPool + scoreGemPool + aggregateGemDelta + allocateGems
+│       ├── gems.ts                 ← buildGemPool + scoreGemPool + allocateGems + allocateGemsByCp
 │       ├── ratings.ts              ← computeCheapRatings + computeScore + STAT_NORMS + STAT_TO_PRIORITY
 │       └── cp.ts                   ← calcBattlePower + makeCpEvaluator (reverse-engineered)
 └── screens/
-    ├── BuilderScreen.tsx           ← SolverFilters reducer + all panels + orchestrator wiring
+    ├── builder/
+    │   ├── BuilderScreen.tsx       ← useReducer(SolverFilters) + layout + hero switch + builds/presets/reco
+    │   ├── useSolverSession.ts     ← orchestrator wiring: solve/cancel, pre-solve estimate, progress, results
+    │   ├── BuilderToolbar.tsx      ← hero · Solve · toggles + popovers (one file per panel: OptionsPanel, SetsPanel…)
+    │   ├── ResultsTable.tsx        ← virtualized table, sorting, heatmap, columns menu
+    │   ├── BottomGearBand.tsx · RightSidebar.tsx · FilterFooter.tsx · StatsPanel.tsx · …
+    │   └── catalogs.ts · statColumns.ts ← inventory-driven catalogs, stat/rating tables
     └── BuildsScreen.tsx            ← equipped/composed roster + computeAdvice + Optimize →
 ```
 
