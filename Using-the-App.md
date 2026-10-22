@@ -3,7 +3,7 @@
 How to drive gear-solver day to day. New here? Start with [Getting Started](Getting-Started)
 to import your account first.
 
-The window has five tabs — **Home**, **Inventory**, **Builds**, **Builder**, **Worklist** —
+The window has six tabs — **Home**, **Inventory**, **Builds**, **Presets**, **Builder**, **Worklist** —
 plus a **Settings** modal (gear icon, top-right) and the capture controls in the header.
 
 ---
@@ -63,6 +63,37 @@ way the game does (validated to match the in-game character sheet).
   **priority rank**. (A lock-state pill also appears if you enable the stat-lock tooling in
   **Settings → Debug**.)
 - **Notes** — jot a per-hero note (kept across relaunches).
+
+---
+
+## Presets — your in-game equipment presets
+
+One card per equipment preset saved in-game: its number, name and ★ (favorite), its 7 pieces
+(the EE is never part of a preset — each hero keeps their own), and the heroes **currently
+wearing** it (gear identical to the preset, EE aside). Nothing is sent to the game.
+
+- **Reference** — the hero the preset was built for (solve them in the Builder as usual). If a
+  single hero wears the preset, they're proposed by default.
+- **Associated** — the heroes you plan to share the outfit with (add with the picker, remove
+  with ✕). They wear it as-is and adjust through their own EE gems.
+- **EE gems** — the Talisman and its gems are part of the preset, but each hero keeps their own
+  EE: the line lists the **EE gems** that score best for that hero with this outfit (picked from
+  their EE and from Talismans / EEs nobody wears — never from the preset's pieces or another
+  hero's gear). A gem already in the right socket stays there.
+- **Scores** — for the reference and each associated hero: the preset's **Score** (with that
+  hero's priority and the EE gems proposed for them — the score with the gems as socketed today
+  is shown in brackets when it differs), **Dmg** and **DmgS**. An associated hero also shows how
+  much they lose versus their own best known build — their latest **saved build**, or their
+  current gear without one. Past the threshold (15 % by default, **Settings → Solver**) the line
+  turns orange: "Ame loses 23 % vs their saved build". The priority is the one set in the Builder
+  this session, else the one the hero's latest saved build was solved with ("priority from saved
+  build"); a hero with neither gets no score — open them in the Builder and set one.
+- **+ Worklist** — on each hero's line: queues the preset's pieces that hero doesn't wear yet
+  and the EE gems to socket as that hero's **Worklist** entry (replacing their previous one). A
+  piece no longer in your inventory is left out, and the toast says so.
+- **Warnings** — a piece no longer in your inventory, or a piece that sits in **two** presets
+  (two presets can't be worn in the same fight), is marked on the piece and in the card's banner.
+  Empty presets are listed collapsed.
 
 ---
 
@@ -131,8 +162,10 @@ results, the bottom band shows the selected build's pieces.
   confirmation popup spells out how many pieces move (and how many would be taken off other
   heroes); on confirm it rewrites your captured snapshot and re-imports. Refused while the game
   runs with the capture plugin loaded (it edits the local snapshot, never the game itself).
-- **+ Worklist** — next to Equip build; queues the selected build's gear changes onto the
-  **Worklist** tab instead of applying them right away.
+- **+ Worklist** — next to Equip build; queues the selected build's gear changes (and the gems
+  to socket on its Talisman / EE) onto the **Worklist** tab instead of applying them right away.
+  One entry per hero: if the hero is already queued, the button reads **Replace in worklist**
+  and the new build replaces the old one.
 - Two helper panels per hero: **Sub tick value** (is a flat or % substat tick worth more for
   this hero?) and **Damage / +1%** (which stat gives the most damage per +1% — ATK/DEF/HP vs
   Crit Damage vs DMG increase).
@@ -155,20 +188,25 @@ In the right sidebar (**Library**):
 
 ## Worklist — queued gear changes
 
-A cross-hero to-do list of gear swaps, fed from the Builder's **+ Worklist** button. Each
-queued build becomes a card for its hero, with one checkable line per changed slot — the
-target piece's image, stats, and where it currently lives (which hero wears it, or Inventory).
+A cross-hero to-do list of gear swaps, fed from the Builder's **+ Worklist** button (and the
+Presets tab's, labeled **Preset** on the card). Each
+queued build becomes a card for its hero (one card per hero — a newer build replaces it), with
+one checkable line per changed slot — the target piece's image, stats, and where it currently
+lives (which hero wears it, or Inventory) — and one line per gem to socket on the Talisman / EE,
+under its piece (gem, stat, and the gem it replaces).
 
 - **Work through it in-game** — tick each line off as you equip it for real; on your next
-  capture, changes that are already done are pruned automatically.
+  capture (or as soon as the app sees the move, with the game open), changes that are done are
+  pruned automatically and a notice in the bottom-right corner says so.
 - **Apply locally** — per card, rewrites your captured snapshot with that hero's swaps (never
-  the game itself), so the rest of the app reflects them.
+  the game itself), so the rest of the app reflects them. Gems aren't socketed by the app:
+  socket them in-game. If it fails, the card says why (game open, no snapshot, write error).
 - **Apply all** — applies every queued change across all heroes in one go, in an order that
   frees a piece before the build that reuses it.
 - The list stays truthful on its own: lines flip to **applied** when the piece lands on the
-  hero, **contested** when two queued builds want the same single copy (resolve one before
-  Apply all), **superseded** when a newer queued build of the same hero targets the same slot
-  (only the newest one goes into Apply all), and **gone** when the piece vanished from your inventory.
+  hero (for a gem, once it sits in its socket), **contested** when two queued builds want the
+  same single copy (resolve one before Apply all), and **gone** when the piece vanished from
+  your inventory.
 
 ---
 
@@ -181,12 +219,13 @@ A tabbed modal:
   your game build next to the client outerpedia last read, with a warning line when they differ
   (informational: capture still works).
 - **Solver** — worker count (Auto = use your CPU; or pin a number), how many results to return,
-  results heatmap on/off.
+  results heatmap on/off, and the Presets tab's loss warning (15 % by default).
 - **Data** — **Sync game data** (refresh the game tables after a patch), reset the onboarding
   wizard, **Wipe captured data** (with the game closed), and the current **game-data version**
   (game version of the tables, hash and date — so you can see which snapshot is loaded).
-- **Backup** — **Export / Import** your saved builds + filter presets as a JSON file (move them
-  to another PC; captured gear isn't included — re-capture it there).
+- **Backup** — **Export / Import** your saved builds, filter presets and the heroes of your
+  in-game presets (Presets tab) as a JSON file (move them to another PC; captured gear isn't
+  included — re-capture it there).
 - **Debug** — developer toggles (safe to ignore).
 
 ---
