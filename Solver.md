@@ -234,7 +234,10 @@ Picker (searchable combobox) + portrait + 4 action buttons.
 ### Stats
 Snapshot of the `FinalStats` of the build currently equipped on the hero (left column)
 vs the build selected in the table (right column, em-dash as long as no row
-is clicked). Read-only, never editable.
+is clicked). Read-only, never editable. The crit row reads the raw sum (`critRawOf` =
+`critRateUncapped ?? critRate`, `screens/builder/critCell.ts`) for its delta and tint, and past the 100
+bound shows "100% ⁺42" (amber exponent, `critCellParts`) on either side, the tooltip giving the raw value
+and the waste (`critCellTitle`, see **Overcap** below).
 
 ### Sub tick value & Damage / +1% (per-hero help boxes)
 Two read-only info panels (right column, under Stats), recomputed on
@@ -372,7 +375,8 @@ Three **wired** sections (localStorage, per hero):
 - **Restore** — re-pushes a saved build into the table + bottom band.
 
 Equip / Unequip **to the game** remain absent (they require a non-existent game API).
-The **Optimize →** button lives on the Builds tab side (opens the Builder on the hero).
+The **Optimize →** button lives on the Builds tab side (opens the Builder on the hero); **Optimize preset →**
+(Presets tab) adds a filter patch to it (`initialPatch`, see the Presets tab).
 
 ### FilterFooter (pinned at the bottom)
 - Per-slot chips with **hit/total (%)** — fed by the `poolSizes` of the first progress event of each worker.
@@ -382,23 +386,41 @@ The **Optimize →** button lives on the Builds tab side (opens the Builder on t
 - `solving…` indicator (cyan, animated) during a run.
 
 ### ResultsTable
-Red-green heatmap per column (min/max relative to the current result set). Columns:
-sets, 8 main stats, ratings (`TABLE_RATINGS`), **Score**, **Upg**, actions
-(`Upg` = number of slots differing from the current loadout, sortable + filterable). Sort by clicking
+Red-green heatmap per column (min/max relative to the current result set, `computeColumnRanges`). Columns:
+sets, 8 main stats, ratings (`TABLE_RATINGS`), **Score**, **Swaps**, actions
+(`Swaps`, key `upg` = number of slots that change vs the current loadout — not upgrades to do;
+sortable + filterable). Sort by clicking
 the header (null → desc → asc → null). The **Columns** menu (show/hide columns, persisted
 `gs.builder.cols`) opens from the toolbar button **or by right-clicking any column header**
-(`ColumnsMenu` controlled, `onContextMenu` on the header `<tr>`). Click on a row → the `BottomGearBand`
+(`ColumnsMenu` controlled, `onContextMenu` on the header `<tr>`). **Right-click a stat, rating
+or CP cell** → a "Min ≥ v" / "Max ≤ v" menu (v as displayed): sets that bound (`setStatFilter` /
+`setRatingFilter`, the other bound kept), which the filter panels show, and re-solves in the last solve's
+mode (`CellMenu`, `onThreshold`). No menu on score, swaps, effects. **Crit past 100**: the CHC cell shows the sheet's value
+("100%") followed by an amber "+42" exponent (`critCellParts`: `critRateUncapped − critRate`, `round1`),
+tooltip "Crit rate 142% raw — capped at 100% in-game, 40% wasted over the 102% tolerance" (the `overcapOf`
+rule; between 100 and 102, "within the 2% buffer"); the column's heatmap and sort read the raw sum
+(`critRawOf`), as the header tooltip says (`statHeaderTooltip`); the threshold menu keeps the sheet's
+value. Click on a row → the `BottomGearBand`
 shows the 8 pieces. `solving…` / error / **explicit empty state** (an `emptyReason`
 derived from `poolSizes` lists the slots that fell to 0 pieces after filters, the EE aside: a hero without one solves
 without it; a slot emptied (also) by an excluded main says so, "(N dropped: main stat excluded)"; a client "Filter" that keeps no build shows "No build passes the current filter."; no slot empty
 but "Allow broken sets" off rejected every armor loadout (the orchestrator's `"brokenSets"` cause) → the table
 says so and suggests turning it back on or raising Top %). The selected build's "N slots change" header is
 re-read off the current inventory (`buildDiff`), not the solve-time `upg`: after Equip it drops to 0. The
-`upg` column (cell and sort) and the "+ Worklist" entry's `upg` read the same live diff.
+Swaps column (cell and sort) and the "+ Worklist" entry's `upg` read the same live diff.
 
 ### BottomGearBand
-8 cards (compact mirror of the inventory) — one per slot. Each card shows name,
+8 cards (compact mirror of the inventory) — one per slot, in the game's equipment screen order
+(`GAME_GEAR_GRID`, shared with Builds and Presets): a 4 × 2 grid Weapon | EE | Helmet | Armor / Accessory |
+Talisman | Gloves | Boots from a 1616 px window (four `w-80` cards beside the `w-72` column), otherwise the
+same order wraps. Each card shows name,
 enhance level, slot icon, main stat, subs (with ticks). In addition:
+- **Compact mode** (Settings › Solver › Compact result cards, `gs.builder.compactCards`, off by default):
+  `w-64` cards — the grid then starts at 1360 px (4 × 256 + 3 × 8 + 288 + 8 + 16) —, header =
+  `compactName` (« EE », the set name for armor, the item name otherwise, no « - [Singularity] » but the
+  gradient stays), mains and subs as icon + value (sub level in a small badge, base + reforges in the
+  `title`), one-line truncated effects (full text in the `title`). Gems unchanged; Inventory and tooltips
+  (`GearDetailBody`) untouched.
 - **Talisman / EE**: the gem allocation recommended by the build (stat + value,
   **swap** badge if it differs from the socketed gems).
 - **Projected stats**: if the Reforge mode ≠ Off, the displayed main + subs are the projection
@@ -430,6 +452,30 @@ pure and tested (`lib/presets/presetRows.ts` → `presetRows(inventory)`): a pie
 presets may play the same fight) are flagged on the tile and in a banner. An empty preset is listed
 collapsed.
 
+**Layout.** The pieces follow the 4 × 2 grid of the game's equipment screen (`GAME_GEAR_GRID` from `design/tokens.ts`, in engine slots):
+Weapon, EE, Helmet, Armor / Accessory, Talisman, Gloves, Boots; `PRESET_SLOTS` keeps its 7 slots (signature,
+worklist, tests), only the display grid changes, and a piece of unknown slot follows the grid. The EE cell
+shows the EE the card's reference hero wears today (`referenceUid`, or the proposed unique wearer, `eeOf`),
+dimmed, tooltip "EE isn't part of a preset — each hero keeps their own"; without a reference (or an EE), an
+empty dashed cell. Past 1280 px (`xl`), an open card goes two-column: the grid on the left (fixed width), the
+Reference / Associated lines on the right; below that, stacked. A hero line's metrics have a minimum width
+(aligned from one line to the next) and spread over the room available. The Worklist tab has no maximum
+width anymore: the transaction header full width, then the cards on a two-column grid past 1280 px, each at
+its own height.
+
+**Order, class filter and sort.** The cards follow the in-game preset editor's order: `comparePresets`
+(core, `parse.ts`) mirrors the client's `CEquipPresetData.SortPreset` — type ascending (Master League
+presets after the others), favorites first, then the player's order (`Preset.sortOrder`, read from
+`PresetOrderList` by `Num`, 0 without an entry) descending, then `num`. The `#num` stays on the card. The
+top bar carries the five class chips (`CLASSES` from `lib/homeStats.ts`, multi-select), a
+"Sort: In-game · Class" selector and "Clear". A preset's class (`presetClasses`) comes from its pieces (a
+weapon or accessory restricted to a class, `GearPiece.classLimit`; two different classes are both kept),
+else from the reference hero, the wearers, then the associated heroes; otherwise it is unknown. A filter
+keeps a card with one of its classes ticked and hides empty or unknown-class cards; "Class" sorts by the
+card's first class in chip order (only the ticked ones while filtering), unknown last, the game's order
+within a class (`arrangePresets`). The class icon shows next to the name; the pill adds "· K shown" when
+cards are hidden. Component state, lost on a tab switch.
+
 A preset = the outfit of **one reference hero**, worn as-is by **associated heroes** who tune themselves
 through their own EE gems. Groups are made by hand (hero picker; a unique current wearer is proposed as the
 reference), stored app-local in `gs.presetHeroes` (`lib/storage/presetHeroes.ts`, per preset number
@@ -458,7 +504,23 @@ and in brackets the score as socketed when it differs.
 rule) + the gem lines of their EE (`worklistChangesFor`, `gemAllocation = { talisman: [], ee }`),
 `mode: "preset"` ("Preset" on the Worklist card, no CP); `upsertWorklistEntry` replaces the hero's entry,
 toast "Added to / Replaced in worklist — <Name>". A piece missing from the inventory is left out, and the
-toast says so. The button is greyed out when there is nothing to change.
+toast says so. The button is greyed out when there is nothing to change. **Optimize →**, next to it on an
+associated hero's line: opens the Builder on the hero, like a Builds card.
+
+**Optimize preset →**, on the reference's line: opens the Builder on the hero with a filter patch
+(`presetOptimizePatch`, `lib/presets/optimize.ts`, pure) overlaid on their remembered filters by
+`mergePreset` (bands and options kept). Effects: the `setId` of the outfit's weapon, accessory and
+talisman, `required` (the talisman widened to its family by `talismanFamilyKeys`, every key `required` —
+the same effects, not "preferred"); a piece missing from the outfit or without a `setId` → slot left open,
+a note. Substats: at most 5 priority keys, weight = max(reco, outfit) — the reco (`fetchRecoForHero`,
+first build, `SubstatPrio` as 3/2/1 like "Get preset"), the outfit by the number of pieces (talisman and EE
+aside) rolling the key as a substat (4+ → 3, 3 → 2, 2 → 1); ordered by weight, then presence in the reco,
+then piece count; other keys left out of the patch. Mains: the reco's for the weapon and accessory. Sets: no
+plan (`setPlans: []` → one empty plan, sets open; "Get preset" remains the way to the full reco). Without
+a reco (404, error, offline): the outfit alone. The Builder receives the patch with `initialHeroUid`
+(`initialPatch`) and merges it once the hero's filters are loaded — never onto the outgoing hero's; the
+status line says "Optimizing preset #<num> <name> — same weapon / accessory / talisman effects required, N
+priority substats from the outfit + outerpedia's "<build>" reco." (or "from the outfit", then the notes).
 
 **Priority.** `presetPriorityOf` reads, in order, the Builder priority of the session
 (`gs.solver.heroFilters`, sessionStorage: the Builder starts clean at each launch), then `reforge.priority`
@@ -470,6 +532,17 @@ their most recent saved build, re-scored with the **current** priority, else the
 threshold (15 % by default, Settings → Solver, `gs.solver.presetLossWarn`) the line turns orange with
 "<Name> loses 23 % vs their saved build". Without a priority: "no priority set for <Name> — set one in the
 Builder", no score. Nothing is written to the game.
+
+**Overcap.** The sheet bounds `critRate` at 100 (`computeFinalStats`) and keeps the raw sum in
+`critRateUncapped`; `pen` isn't bounded. The wasted-cap rule lives in `lib/overcap.ts` (pure, shared with
+`buildAdvice`'s rule 4 and the Builder's crit tooltip, `critCellTitle`): `overcapOf(finalStats)` → `{ key, label, value, cap, waste }` per axis over its cap —
+crit read on `critRateUncapped ?? critRate` against 102 (a buffer against crit resistance), penetration
+against 100, `waste = round1(value − cap)` kept when > 0; `overcapText` writes "Crit rate 142% — 40% wasted
+over the 102% cap". `presetOvercap(evalPreset, asSocketed)` (`lib/presets/evaluate.ts`) applies it to the
+displayed evaluation (proposed EE gems), on the reference as on the associated heroes: one badge per axis,
+orange with the line in the warning tone (the loss's) from `OVERCAP_WARN_PTS = 10` points wasted (a
+constant, not a setting), amber alone below; when the overflow is larger than with the gems as socketed, the
+badge's tooltip says it comes from the proposed EE gems.
 
 ---
 
@@ -621,11 +694,13 @@ apps/renderer/src/
 │   └── solver.worker.ts          ← thin adapter IPC ↔ engine
 ├── lib/
 │   ├── composeBuild.ts            ← computeFinalStats(+FromPrefix) + aggregate(Gear/Prefix)Buckets (+ GemOverride)
+│   ├── overcap.ts                 ← overcapOf + overcapText (wasted CRC 102 / PEN 100 caps, Builds and Presets)
 │   ├── presets/
-│   │   ├── presetRows.ts           ← in-game presets: pieces, wearers (presetSignature), missing / shared pieces
-│   │   ├── evaluate.ts             ← evaluatePresetFor + bestKnownFor + presetLoss + heroBases + presetPriorityOf (Presets tab)
+│   │   ├── presetRows.ts           ← in-game presets: pieces, wearers (presetSignature), missing / shared pieces, class, filter / sort
+│   │   ├── evaluate.ts             ← evaluatePresetFor + bestKnownFor + presetLoss + heroBases + presetPriorityOf + presetOvercap (Presets tab)
 │   │   ├── eeGems.ts               ← bestEeGemsFor: EE gems per hero, the preset's pieces fixed
-│   │   └── presetWorklist.ts       ← presetWorklistFor: the Worklist entry of one hero of the preset
+│   │   ├── presetWorklist.ts       ← presetWorklistFor: the Worklist entry of one hero of the preset
+│   │   └── optimize.ts             ← presetOptimizePatch + presetOptimizeNote: "Optimize preset →" (effects required, priority substats)
 │   ├── storage/
 │   │   ├── savedBuilds.ts          ← per-hero build bookmarks (localStorage)
 │   │   ├── presetHeroes.ts         ← reference + associated heroes per preset (localStorage)
@@ -647,7 +722,7 @@ apps/renderer/src/
     │   ├── ResultsTable.tsx        ← virtualized table, sorting, heatmap, columns menu
     │   ├── BottomGearBand.tsx · RightSidebar.tsx · FilterFooter.tsx · StatsPanel.tsx · …
     │   └── catalogs.ts · statColumns.ts ← inventory-driven catalogs, stat/rating tables
-    ├── presets/PresetsScreen.tsx   ← Presets tab: cards per preset, reference, associated heroes, EE gems, loss, + Worklist
+    ├── presets/PresetsScreen.tsx   ← Presets tab: cards per preset (game order, class filter / sort), in-game grid, reference, associated heroes, EE gems, loss, overcap, + Worklist, Optimize → / Optimize preset →
     └── BuildsScreen.tsx            ← equipped/composed roster + computeAdvice + Optimize →
 ```
 

@@ -68,9 +68,18 @@ way the game does (validated to match the in-game character sheet).
 
 ## Presets — your in-game equipment presets
 
-One card per equipment preset saved in-game: its number, name and ★ (favorite), its 7 pieces
-(the EE is never part of a preset — each hero keeps their own), and the heroes **currently
-wearing** it (gear identical to the preset, EE aside). Nothing is sent to the game.
+One card per equipment preset saved in-game, in the **same order as the game's preset editor**
+(favorites first): its number, name and ★ (favorite), its class icon, its 7 pieces laid out like
+the game's equipment screen — Weapon, EE, Helmet, Armor / Accessory, Talisman, Gloves, Boots — and
+the heroes **currently wearing** it (gear identical to the preset, EE aside). The EE is never part
+of a preset — each hero keeps their own: its cell shows the reference hero's EE, dimmed. On a wide
+window an open card shows the pieces on the left and the heroes on the right. Nothing is sent to
+the game.
+
+- **Class filter and sort** — the class chips at the top show only the presets of the ticked
+  classes (**Clear** resets them); **Sort: Class** groups the cards by class instead of the
+  game's order. A preset's class comes from its class-restricted weapon or accessory, else from
+  its reference hero, its wearers or its associated heroes.
 
 - **Reference** — the hero the preset was built for (solve them in the Builder as usual). If a
   single hero wears the preset, they're proposed by default.
@@ -88,9 +97,21 @@ wearing** it (gear identical to the preset, EE aside). Nothing is sent to the ga
   turns orange: "Ame loses 23 % vs their saved build". The priority is the one set in the Builder
   this session, else the one the hero's latest saved build was solved with ("priority from saved
   build"); a hero with neither gets no score — open them in the Builder and set one.
+- **Overcap** — when the outfit pushes a hero's **crit rate** past 102 % or their **penetration**
+  past 100 %, the line shows a badge, the same as on the Builds tab: "Crit rate 142% — 40% wasted
+  over the 102% cap". From 10 points wasted the line turns orange; below, the badge alone. The
+  badge's tooltip says when the proposed EE gems add to it.
 - **+ Worklist** — on each hero's line: queues the preset's pieces that hero doesn't wear yet
   and the EE gems to socket as that hero's **Worklist** entry (replacing their previous one). A
   piece no longer in your inventory is left out, and the toast says so.
+- **Optimize preset →** — on the reference hero's line: opens the Builder on that hero with the
+  outfit's weapon, accessory and talisman effects **required**, and up to five priority substats
+  taken from what the outfit already rolls and from Outerpedia's recommendation for the hero
+  (its weapon and accessory main stats too). Sets are left open, and your stat bands and options
+  stay as they were. The Builder's status line says where the substats come from; offline, or
+  without a recommendation, they come from the outfit alone.
+- **Optimize →** — on an associated hero's line: opens the Builder on that hero, like on the
+  Builds tab.
 - **Warnings** — a piece no longer in your inventory, or a piece that sits in **two** presets
   (two presets can't be worn in the same fight), is marked on the piece and in the card's banner.
   Empty presets are listed collapsed.
@@ -155,12 +176,19 @@ results, the bottom band shows the selected build's pieces.
 ### 4. Read the results
 
 - The **table** lists ranked builds with a red→green **heatmap** per column: sets, the main
-  stats, derived ratings, **Score**, and **Upg** (how many slots differ from what's currently
-  equipped). Click a column header to sort; **right-click** a header (or the Columns button) to
-  show/hide columns.
-- **Click a row** → the **bottom gear band** shows the 8 pieces of that build, including the
+  stats, derived ratings, **Score**, and **Swaps** (how many slots change vs what's currently
+  equipped — not upgrades to do). Click a column header to sort; **right-click** a header (or the
+  Columns button) to show/hide columns. **Right-click a value** (a stat, a rating or CP) →
+  **Min ≥** / **Max ≤** that value: the bound lands in the filter panels and the solve re-runs.
+  A crit rate past the in-game 100 % cap shows as **100% ⁺42** (the overflow in amber; hover for
+  the raw value and how much is wasted past the 2 % buffer), and the column shades and sorts on
+  the raw value — the **Current → Projected** panel shows it the same way.
+- **Click a row** → the **bottom gear band** shows the 8 pieces of that build, laid out like the
+  game's equipment screen (Weapon, EE, Helmet, Armor / Accessory, Talisman, Gloves, Boots), including the
   **recommended gem allocation** (with a "swap" badge if it differs from what's socketed) and,
-  if a Reforge mode is on, the **projected** max-roll stats.
+  if a Reforge mode is on, the **projected** max-roll stats. **Settings › Solver › Compact result
+  cards** shortens them: set names instead of item names (« EE » for the exclusive), icon + value
+  stats, one-line effects (full text on hover).
 - **Equip build** — above the gear band, applies the selected build's pieces to the hero. A
   confirmation popup spells out how many pieces move (and how many would be taken off other
   heroes); on confirm it rewrites your captured snapshot and re-imports. Refused while the game
@@ -196,7 +224,8 @@ Presets tab's, labeled **Preset** on the card). Each
 queued build becomes a card for its hero (one card per hero — a newer build replaces it), with
 one checkable line per changed slot — the target piece's image, stats, and where it currently
 lives (which hero wears it, or Inventory) — and one line per gem to socket on the Talisman / EE,
-under its piece (gem, stat, and the gem it replaces).
+under its piece (gem, stat, and the gem it replaces). The tab uses the whole window: on a wide
+one the cards sit two per row.
 
 - **Work through it in-game** — tick each line off as you equip it for real; on your next
   capture (or as soon as the app sees the move, with the game open), changes that are done are
@@ -222,7 +251,8 @@ A tabbed modal:
   your game build next to the client outerpedia last read, with a warning line when they differ
   (informational: capture still works).
 - **Solver** — worker count (Auto = use your CPU; or pin a number), how many results to return,
-  results heatmap on/off, and the Presets tab's loss warning (15 % by default).
+  results heatmap on/off, compact result cards (shorter gear cards under the Builder's results;
+  Inventory and tooltips unchanged), and the Presets tab's loss warning (15 % by default).
 - **Data** — **Sync game data** (refresh the game tables after a patch), reset the onboarding
   wizard, **Wipe captured data** (with the game closed), and the current **game-data version**
   (game version of the tables, hash and date — so you can see which snapshot is loaded).
