@@ -95,8 +95,9 @@ the game.
   much they lose versus their own best known build — their latest **saved build**, or their
   current gear without one. Past the threshold (15 % by default, **Settings → Solver**) the line
   turns orange: "Ame loses 23 % vs their saved build". The priority is the one set in the Builder
-  this session, else the one the hero's latest saved build was solved with ("priority from saved
-  build"); a hero with neither gets no score — open them in the Builder and set one.
+  this session — the Builder keeps it when you switch to another hero, so one you are still editing
+  counts once you move on — else the one the hero's latest saved build was solved with ("priority
+  from saved build"); a hero with neither gets no score — open them in the Builder and set one.
 - **Overcap** — when the outfit pushes a hero's **crit rate** past 102 % or their **penetration**
   past 100 %, the line shows a badge, the same as on the Builds tab: "Crit rate 142% — 40% wasted
   over the 102% cap". From 10 points wasted the line turns orange; below, the badge alone. The
@@ -112,6 +113,14 @@ the game.
   without a recommendation, they come from the outfit alone.
 - **Optimize →** — on an associated hero's line: opens the Builder on that hero, like on the
   Builds tab.
+- **Rank and lock** — each preset has a priority **rank**, like the heroes on the Builds tab
+  (1 = most important; type a position, or drag the ⠿ handle with **Sort: Priority**; empty =
+  unranked = lowest; new presets get one in the in-game order). **Optimize preset →** never takes
+  a piece from a preset ranked above or equal to it (unranked counts as lowest). The 🔒 **Lock**
+  button keeps a preset's pieces out of every solve — any hero, any preset — except **Optimize
+  preset →** on that preset itself; a locked card has an amber outline. In the Builder, the
+  Library says which preset is being optimized, and a proposed piece that sits in another preset
+  says **from preset ‹name›** on its card.
 - **Warnings** — a piece no longer in your inventory, or a piece that sits in **two** presets
   (two presets can't be worn in the same fight), is marked on the piece and in the card's banner.
   Empty presets are listed collapsed.
@@ -163,6 +172,10 @@ results, the bottom band shows the selected build's pieces.
   +10R6: +10 with ≥ 6 reforges done · +10R9: +10 with ≥ 9 reforges · +15R9: +15 with ≥ 9
   reforges (the talisman, which stops at +10, only needs +10; a piece that can't ascend only
   needs +10 and its own reforges — a 5★ at +10 with 5 reforges counts as maxed). Use it to answer "what's my best build with zero further investment?".
+- **Transistone potential** — on a 6★ Legendary with no stage-4 substat, a Transistone can
+  reroll one line up to stage 4 (a 5 % draw per pass, reforges kept). This toggle previews the
+  best case: the hero's highest-priority line (else the largest roll) raised to stage 4, marked
+  `T+n` on the result cards. Works with or without a reforge mode; ignored under **Maxed only**.
 - **Equipped items** — a three-way control for which gear worn by *other* heroes the solver
   may pull in: **None** (only the hero's own gear + free gear), **≤ Lower** (default — also
   gear on heroes ranked strictly lower in the Builds priority ranking; with no ranks set this
@@ -237,8 +250,10 @@ one the cards sit two per row.
   frees a piece before the build that reuses it.
 - The list stays truthful on its own: lines flip to **applied** when the piece lands on the
   hero (for a gem, once the piece holds it — in any socket), **contested** when two queued builds want the
-  same single copy (resolve one before Apply all), and **gone** when the piece vanished from
-  your inventory.
+  same single copy (resolve one before Apply all), and **piece gone** (amber) when the piece left
+  your inventory — eaten as fodder, sold or dissolved in-game; a notice says so when it happens, and
+  the line no longer counts in the tab's badge. Each line names its piece (and a Talisman's main) as
+  it is now, so an enhance done in-game shows right away.
 
 ---
 
