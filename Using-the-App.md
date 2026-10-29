@@ -33,21 +33,37 @@ A dense, searchable table of every gear piece you own.
 - **Sub-tabs**: **All**, **Gear** (the six rolled-substat slots), **Special Gear** (Talisman + EE,
   which carry gems instead of substats).
 - **Filters** (the Filter button, top-right): slot, rarity, star, **quality**, main stat, sub
-  stats (AND/OR), armor set, class-restricted, and "exclude equipped gear". Chips that can't
+  stats (AND/OR), armor set, class-restricted, "exclude equipped gear", and three boxes next to
+  it: **+0 only**, **T0 only** (no breakthrough) and **Not reforged**. Chips that can't
   match anything in the current view are greyed out so you never zero out the grid by accident.
+- **Reachable quality** (in the Filter modal, right after Quality): the tier a piece would reach
+  if a Transistone raised its best substat line to stage 4 — the "→ N reachable" of the detail
+  panel. Only a 6★ Legendary with four lines and none at stage 4 yet has that potential; any other
+  piece counts at its current tier. A **Good** piece that a reroll would push past 85 % shows under
+  **Excellent** here and not under Quality's Excellent. Talismans and EE have no quality score and
+  never match.
 - **Base rolls** (in the Filter modal): the initial tiers of a piece's substats, best line first,
   before reforge and enhancement — the same "3/3/3/1" as the Transistone reroll. Pick an operator
-  (≥, >, =, ≤, <) and four values (X = any): every line must match. E.g. **< 2/2/2/2** keeps the
-  pieces with no line at 2 or above (the ones to sell), **≥ 4/3/X/X** the ones whose best line is 4
-  and second at least 3, **= 3/3/3/1** exactly that pattern. A piece with three lines has a 4th line
-  at 0; Talisman and EE (gems, no substats) count as 0/0/0/0.
+  (at least, more than, exactly, at most, less than) and four values (X = any): every line must
+  match. E.g. **less than 2/2/2/2** keeps the pieces with no line at 2 or above (the ones to sell),
+  **at least 4/3/X/X** the ones whose best line is 4 and second at least 3, **exactly 3/3/3/1**
+  that pattern. Tick **not** to keep the pieces that do NOT match: **not at least 3/3/3/X** keeps
+  everything without three lines at 3 (a 3/2/2/1 stays, which "less than 3/3/3/X" would drop). A
+  piece with three lines has a 4th line at 0; Talisman and EE (gems, no substats) never pass an
+  active Base rolls filter, with or without not.
+- **Presets** (top row of the Filter modal): pick a preset and **Load** it into the modal (adjust,
+  then **Apply**); **Save as…** saves the current filters under a name (1–24 characters; an
+  existing name is overwritten); **Delete** removes one of yours. A preset keeps every filter
+  except the search and the sub-tab (All / Gear / Special Gear). The built-in **Scrap
+  candidates** (always first, can't be deleted) shows the unequipped 5★ / 6★ gear at +0, T0, never
+  reforged, with Base rolls **not at least 3/3/3/X** — the pieces without three lines at 3.
 - **Sort**: by enhance level, stars, breakthrough, or by a specific substat's value.
 - **Click any piece** → the left panel shows the full detail: main stat(s), substats with their
   tick counts (or gems for Talisman/EE), reforge / breakthrough / Singularity state, a
   **quality score**, and any item / set passives.
 
 > Sorts and filters reset to their defaults each time you relaunch the app — so you always
-> start from a clean view.
+> start from a clean view. Filter presets are kept.
 
 ---
 
@@ -277,9 +293,9 @@ A tabbed modal:
 - **Data** — **Sync game data** (refresh the game tables after a patch), reset the onboarding
   wizard, **Wipe captured data** (with the game closed), and the current **game-data version**
   (game version of the tables, hash and date — so you can see which snapshot is loaded).
-- **Backup** — **Export / Import** your saved builds, filter presets and the heroes of your
-  in-game presets (Presets tab) as a JSON file (move them to another PC; captured gear isn't
-  included — re-capture it there).
+- **Backup** — **Export / Import** your saved builds, filter presets (Builder and Inventory) and
+  the heroes of your in-game presets (Presets tab) as a JSON file (move them to another PC;
+  captured gear isn't included — re-capture it there).
 - **Debug** — developer toggles (safe to ignore).
 
 ---
