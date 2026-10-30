@@ -18,6 +18,16 @@ by hand (manual import).
   Steam game folder (`/api/steam/install`). It hooks the game's own HTTP layer and writes
   `user_item.json` / `user_character.json` / … into the capture folder while you
   play — no root, no proxy, no certificate. See [Capture Pipeline](Capture-Pipeline).
+  Everything OS-specific in the install flow (Steam roots, the game's process, launching it, unzipping
+  BepInEx, how a path reads from inside the game) sits behind `apps/desktop/src/platform.ts`:
+  `win32` (registry, `tasklist.exe`, `cmd.exe`, PowerShell) and `linux` — native Steam running
+  the Windows build under **Proton**: Steam roots under `HOME` (native, `~/.steam`, Flatpak), the
+  game found as the Wine process carrying `OUTERPLANE.exe` in `/proc/<pid>/cmdline`, the plugin
+  heartbeat matched by start time (Wine's pids aren't Linux pids), `xdg-open steam://…`,
+  `unzip`, and the plugin's `OutDir` written as Wine reads it (`Z:\home\…`). BepInEx's
+  `winhttp.dll` proxy only loads with the Steam launch option `WINEDLLOVERRIDES="winhttp=n,b" %command%`:
+  the status reads it from `userdata/<id>/config/localconfig.vdf` and Settings → Setup shows the
+  line to paste when it's missing.
 - **packages/core** — pure TypeScript, no DOM, no Node APIs. The brain: wire types,
   parser (wire → domain model), stat resolution, character stat composition. Reusable
   from a Web Worker, a CLI, or the desktop shell. (The combination solver itself lives
@@ -58,9 +68,12 @@ by hand (manual import).
   automatically) so the committed mirror doesn't lag behind a game patch.
   Packaging is live: `scripts/release.mjs` refreshes `data/derived`, runs typecheck, tests and
   lint against it (a failure stops before anything is published and reverts the version bump and
-  the stamped journals), then builds and publishes the installer via
-  electron-builder (`--publish always`, `extraResources` for `data/`), and packaged builds
-  auto-update in production (`updater.ts` / `setupAutoUpdate`). The installer bundles the
+  the stamped journals), then builds and publishes the Windows installer (NSIS) and the Linux
+  AppImage to the same release via electron-builder (`--win --linux --publish always`,
+  `extraResources` for `data/`; `latest.yml` and `latest-linux.yml`, both SHA-256 in the notes),
+  and packaged builds auto-update in production (`updater.ts` / `setupAutoUpdate`). An AppImage
+  updates itself only when started from its file (`APPIMAGE`) in a writable folder; otherwise the
+  Home card goes "manual" with the reason (`appImageUpdateBlocker`). The installer bundles the
   plugin DLL, rebuilt at every release and refused when its version differs from `Plugin.Version`;
   BepInEx itself is downloaded, checksum-verified, when the plugin is installed.
   At launch `legacy-cleanup.ts` deletes what the former emulator source left in `<userData>`
