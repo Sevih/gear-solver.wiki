@@ -33,24 +33,33 @@ by hand (manual import).
   from a Web Worker, a CLI, or the desktop shell. (The combination solver itself lives
   in `apps/renderer/src/lib/solver/`, not in core.)
 - **apps/renderer** — Vite + React. Loads the JSON, drives the engine, renders results.
-  Screens: **Home** (account dashboard + gear-quality distribution + update center,
-  `screens/home/`, its numbers computed by the pure `lib/homeStats.ts`), **Inventory** (table +
-  per-piece detail, `screens/inventory/`), **Builds** (equipped/composed roster + Optimize→),
+  Screens: **Heroes** (equipped/composed roster + Optimize→, the landing tab; with
+  Gear, it shows the first-capture steps, `screens/FirstCapture.tsx`, until a snapshot
+  imports), **Gear** (`screens/gear/GearScreen.tsx`, three views: **Overview** — the account
+  dashboard + gear-quality distribution, `screens/gear/OverviewView.tsx` and
+  `screens/gear/overview/`, its numbers computed by the pure `lib/gear/overviewStats.ts` —,
+  **Pieces** — table + per-piece detail, `screens/inventory/` — and **Scrap** — the same
+  screen on the Scrap default filter set — "Scrap candidates" unless the user picks another
+  with Use for Scrap — with the Scrap value card),
   **Presets** (the in-game equipment presets — wearers, a reference hero and its associated
   heroes, the preset scored on each with the EE gems proposed for them, "+ Worklist" per hero;
   under them the local presets kept in GS only (`lib/storage/localPresets.ts`);
   nothing written to the game, `screens/presets/` over the pure `lib/presets/`),
-  **Builder** (the solver — `screens/builder/`: one module per panel, the solve state in the
-  `useSolverSession` hook), **Worklist** (cross-hero queue of gear changes — the Builder's
+  **Optimizer** (the solver — `screens/builder/`: one module per panel, the solve state in the
+  `useSolverSession` hook), **Worklist** (cross-hero queue of gear changes — the Optimizer's
   "+ Worklist" pushes a build's per-slot diff here as a checklist, `equipPieces` applies it
-  locally), plus a tabbed **Settings** modal (`design/settings/`, one pane per file). The gear
-  detail panel (`design/GearDetail.tsx`) is shared between Inventory and the Builds hover tooltip.
+  locally), plus a tabbed **Settings** modal (`design/settings/`, one pane per file: Setup, Data &
+  updates — with the update center —, Solver, Display, Backup, Advanced). The piece
+  card (`design/GearCard.tsx`) is shared by Gear, the Heroes / Presets hover tooltips and the
+  Optimizer's result cards.
   Heavy solves fan out across a **pool of Web Workers** (size = `hardwareConcurrency - 1`,
   override `gs.solver.workerCount` clamped to the core count, hard cap 64 — one rule,
   `clampWorkerCount`) that import the pure engine modules in
   `apps/renderer/src/lib/solver/`. See [Solver](Solver) for the solver pipeline + UI
   panels, and [Engine Reference](Engine-Reference) for the full formula + data-pipeline reference.
-- **apps/desktop** — Electron shell that hosts the renderer. `main.ts` boots a local
+- **apps/desktop** — Electron shell that hosts the renderer. `main.ts` installs a minimal
+  application menu (`menu.ts`: File / View / Help, no reload accelerator so Ctrl+R / F5 can't kill
+  a running solve) and boots a local
   server (`server.ts`) that serves `data/derived` + the capture output, exposes the
   capture HTTP endpoints (`/api/capture/{status,wipe}` and `/api/steam/*` for the plugin via
   `steam-capture.ts` — there is no Electron IPC/preload, the renderer talks plain HTTP), and accepts a `POST /api/captured/user-item` write-back (the renderer
@@ -73,7 +82,8 @@ by hand (manual import).
   `extraResources` for `data/`; `latest.yml` and `latest-linux.yml`, both SHA-256 in the notes),
   and packaged builds auto-update in production (`updater.ts` / `setupAutoUpdate`). An AppImage
   updates itself only when started from its file (`APPIMAGE`) in a writable folder; otherwise the
-  Home card goes "manual" with the reason (`appImageUpdateBlocker`). The installer bundles the
+  update card (Settings › Data & updates) goes "manual" with the reason (`appImageUpdateBlocker`).
+  The installer bundles the
   plugin DLL, rebuilt at every release and refused when its version differs from `Plugin.Version`;
   BepInEx itself is downloaded, checksum-verified, when the plugin is installed.
   At launch `legacy-cleanup.ts` deletes what the former emulator source left in `<userData>`

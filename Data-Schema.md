@@ -103,7 +103,7 @@ node levels per account).
    (the `solver` generator there carries the old local `build.mjs`/`calc-stats.mjs` distillation).
 2. `npm run data:sync` copies those artifacts into `data/derived/*.json` (including
    `version.json` `{ schema, resVersion, hash, builtAt }` — the `hash` only changes if the
-   data actually moved; `resVersion` is the game tables' version). Shown in Settings → Data.
+   data actually moved; `resVersion` is the game tables' version). Shown in Settings › Data & updates.
 3. Re-capture the account if the version has changed (play to the lobby with the plugin).
 4. Green tests (`npm test --workspaces`).
 5. Re-validate the stat-locks via the app's debug toggle, refresh the
@@ -150,7 +150,7 @@ signed, ‰ for a rate; absent on `BT_IMMUNE`). The client puts them in
 `m_ItemSetBuffTempletList`, off the sheet: **display only**, never read by the sheet nor
 the CP (Fortification, Revenge, Patience, Pulverization, Immunity, Swiftness, Weakness,
 Augmentation). Typed `SetCombatEffect`, optional in `SetLevel` (`core/gamedata.ts`): an
-older cache lacks it. The app shows it as a "combat" pill after the prose (Builder
+older cache lacks it. The app shows it as a "combat" pill after the prose (Optimizer
 Effects panel, piece detail), worded by `combatEffectLines`
 (`renderer/src/lib/setCombatEffects.ts`); `wornSetRows` reads on it the combat-effect 4pc
 of the `ignoreLowSet` rule (`p4_desc` as fallback without the field).
@@ -167,7 +167,7 @@ Phantasm Necrosis (`ST_SPEED OAT_RATE −300` on all five tiers) and Briareos's 
 
 When the data loads (`refreshInventory`, `App.tsx`), the `version.json` `hash` is compared to the
 last one seen (`gs.data.hash`, localStorage): on a change, `reconcileDataHash`
-(`apps/renderer/src/lib/storage/dataHash.ts`) removes from the filter presets and the per-hero filters
+(`apps/renderer/src/lib/storage/dataHash.ts`) removes from the filter sets and the per-hero filters
 the set ids and effect keys the new data no longer knows, deleting nothing else; saved builds are
 left untouched.
 
