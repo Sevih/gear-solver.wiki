@@ -476,7 +476,8 @@ expensive computation not available at compile time.
   equipped piece (the old default, silent stealing possible). The scope applies to the **effective owner** =
   worklist claim ?? `equippedBy`: a piece reserved by another hero's queued build counts as equipped on that hero
   (an applied/removed entry frees its claims — derived live by `worklistClaims`). The **gem pool**
-  (`buildGemPool`) follows the same rule. The **in-game presets** add to it, whatever the scope (`presetHolds`,
+  (`buildGemPool`) follows the same rule. In team context (a member's "Optimize →", Teams tab), the scope is
+  pinned to `All` and greyed out with the reason (cf. "Teams tab"). The **in-game presets** add to it, whatever the scope (`presetHolds`,
   cf. Engine Reference §1.6): the pieces of a **locked** preset never come out, except for "Optimize preset →" on
   that preset; "Optimize preset →" doesn't take the pieces of a preset of equal or better rank. Pieces only: the
   gems of a locked or better-ranked preset's Talisman stay in the gem pool (a lock holds pieces, not gems; they
@@ -521,8 +522,14 @@ by right-clicking any header** (`onContextMenu` on the header `<tr>`). The **hei
 `resultRows` (5 to 15 rows, `gs.builder.resultRows`, the value of Settings › Display › Result rows); the table is
 virtualized and scrolls past it. **Right-clicking a cell** of a stat, a rating or CP → a "Min ≥ v" / "Max ≤ v"
 menu (v as displayed): sets the bound (`setStatFilter` / `setRatingFilter`, the other bound kept), which the
-popovers show, and re-runs the solve in the last solve's mode (`CellMenu`, `onThreshold`). No threshold on
-score, swaps, effects. **Pin for compare** (G128): the same menu, opened from any cell of a row (the `<tr>`'s
+popovers show, and re-runs the solve in the last solve's mode (SOLVE before any solve), once per gesture, the
+same bound included (`CellMenu`, `onThreshold`, `BuilderScreen`'s `thresholdSolve` request). The bound set is v
+when v keeps the row, else the neighbouring value at the same precision on the row's side
+(`cellThresholdBound`: 1,234.6 shown 1235 sets Min ≥ 1234; crit compares the sheet's value, bounded at 100, as
+the cell does). That solve, and only that one, pins the row's pieces through the combo-budget prune and the CP
+dominance prune (`pinPieceUids`, `keepTopN`'s `pinUids`): at Top % < 100 a Min re-splits the budget
+(`keepTopUnion`) and used to cut a piece of the row; a SOLVE re-run by hand with the same bound may lose it
+again. No threshold on score, swaps, effects. **Pin for compare** (G128): the same menu, opened from any cell of a row (the `<tr>`'s
 `onContextMenu`, skipped when a value cell already handled the event), carries a "Pin for compare" entry
 (`menuitemcheckbox`; on the pinned row "📌 Unpin compare"); the pinned row shows a 📌 in its first cell while it
 survives the table's filters. The pin lives in `BuilderScreen` (`pin`, a `SolveBuild` ref plus the `solveResults`
@@ -719,7 +726,7 @@ half in the pair card, no footer. Gear and the tooltips (the
   last solve's diagnostic (precompute vs search, pool sizes, P/S, top vs current CP) as JSON.
 
 ### Presets tab
-A tab between Optimizer and Worklist (`screens/presets/PresetsScreen.tsx`), one card per in-game equipment
+A tab between Optimizer and Teams (`screens/presets/PresetsScreen.tsx`), one card per in-game equipment
 preset (`Inventory.presets`, up to 30): number, name, favorite ★, the 7 pieces (weapon, accessory, helmet,
 armor, gloves, boots, talisman — the EE is **never** part of it, the EE slot of `ItemUIDList` is skipped)
 with the inventory's tile and hover detail, and the **current wearers**: heroes whose gear, EE aside, is
@@ -862,6 +869,68 @@ displayed evaluation (proposed EE gems), on the reference as on the associated h
 orange with the line in the warning tone (the loss's) from `OVERCAP_WARN_PTS = 10` points wasted (a
 constant, not a setting), amber alone below; when the overflow is larger than with the gems as socketed, the
 badge's tooltip says it comes from the proposed EE gems.
+
+### Teams tab
+A tab between Presets and Worklist (`screens/teams/TeamsScreen.tsx`): one team per fight (World Boss,
+Dimensional Singularity, guild raid…), to build its members **regardless of the rest of the roster**. Pure
+model `lib/teams/teams.ts`: a team = a name (1 to 40 characters, trimmed), 1 to 4 heroes of the roster
+(`TEAM_MAX_MEMBERS`, the in-game team size) in an **order** the user sets (⠿ drag, ▲ / ▼: `moveMember`),
+never the same one twice (`addMember` refuses the duplicate and the fifth); a hero can be in several teams.
+Each member holds **their own** Optimizer filters for that fight (the full `SolverFilters`), started from
+blank settings (`filterDefaults(defaultReforgeMode, defaultRerollPotential)`), never read from nor written to
+`gs.solver.heroFilters`, and their **retained build** (`TeamBuild`: the uids of the result's 8 slots, EE
+included, the gem allocation, the mode, the CP and the date). Stored under `gs.teams` (`lib/storage/teams.ts`,
+localStorage, backed up, merged by `id` on import; tolerant read, filters serialized like `heroFilters.ts`).
+
+**Piece rule.** A member may take **the whole inventory** — pieces worn by a hero outside the team, held by an
+in-game preset or reserved by the Worklist included — but the pieces excluded by hand (`excludedPieces`) and
+those of the builds retained by the members **placed before them**: `memberExclusion(team, hero,
+excludedPieces)` = `excludedPieces` ∪ the pieces of members 1..N-1's builds (never of the next ones). The
+hero ranks (`gs.priority.*`) play no part. A build is **stale** (`buildStaleness`) when one of its pieces
+left the inventory, or when a member placed before (after a reorder or a new build) retained one of its
+pieces: it stays shown, marked "Stale" with its reason, and doesn't go to "+ Worklist".
+
+**The Optimizer in team context.** A member's "Optimize →" opens the Optimizer on that hero (App:
+`builderTeam` → `teamContextOf`, which recomputes the exclusion at every change of the teams): a "Team:
+‹name› · ‹hero› (2/4)" banner and "← Back to Teams"; the filters loaded are the member's and every change is
+written there (`onTeamFiltersChange`; `BuilderScreen`'s filter source goes from `hero:<uid>` to
+`team:<id>:<uid>`); the solve and the estimate go through `teamSolveScope` (`lib/teams/teamContext.ts`):
+`equippedScope` forced to `all`, `excludedPieceUids` = the member's exclusion, no `presetHolds`, no
+`worklistClaims`, no hero rank, no target preset. The "Equipped items" control is greyed out on All with the
+reason. "Use for team" (next to "+ Worklist", and in a row's right-click menu) retains the result for the
+member and goes back to the Teams tab. Switching heroes in the Optimizer leaves the context (`onLeaveTeam`),
+as does opening it from another screen (the other tabs' "Optimize →"); merely switching tabs keeps it (the
+Optimizer stays mounted, its results too).
+
+**+ Worklist.** `teamWorklistFor` (`lib/teams/teamWorklist.ts`) makes one entry per member with a build that
+isn't stale, as the Optimizer's "+ Worklist" does (`diffBuildVsLoadout` + `worklistChangesFor`, gems
+included), and leaves out — naming them on the card — the stale ones, the members without a build, those
+already wearing theirs and those gone from the roster. The entries go through `upsertWorklistEntries` (each
+replaces its hero's, the team on top of the list, member 1 first) with one toast: "Added to worklist —
+‹team› (n heroes, m replaced)". Nothing is written to the game.
+
+**Build team.** The card's button rebuilds **every** member at once, in team order (`runTeamBuild`,
+`lib/teams/buildTeam.ts`, pure, the solve injected): member 1, then 2, 3, 4, each with **their own** filters
+and **their own** mode (the one of their retained build, Score without one), under the piece rule above
+applied to the pass's copy of the team — member N's exclusion thus counts the builds this very pass just
+retained for 1..N-1. The best result (the first in the mode's sort order) becomes the retained build. SOLVE's
+rule applies as in the Optimizer (`solveDecision`): in Score without a priority, the weights of the hero's
+reco become their priority (written to the member's filters), and without reco weights the member is solved
+by CP for this pass (their retained build then carries the CP mode). A member without a result goes back to
+"no build" (their previous build is dropped) and their line gives the solver's reason (`emptySolveReason`,
+`lib/solver/emptyReason.ts`, the same as the Optimizer's empty table: a slot emptied by the filters, broken
+sets, else the bands); they take nothing, the next members' exclusion doesn't change. During the pass, the
+line of the member being solved says "Solving…" and "Cancel" replaces the button: it stops **after** the
+solve in progress (what was retained stays, the members not reached keep their previous build, marked stale
+if it is). At the end, a toast (`teamBuildNotice`): "‹team› built — n/4 members", then the members without a
+build, those solved by CP and those a Cancel left as they were. One pass at a time in the app, and none while
+the Optimizer solves (`BuilderScreen` tells App through `onSolvingChange`): the button is then greyed out,
+the reason on hover (`buildTeamBlockedReason`). The pass lives in App (`screens/teams/useTeamBuild.ts`), it
+goes on when another tab is opened. The solves go through the same `SolverOrchestrator` as the Optimizer
+(`lib/teams/teamSolver.ts`, loaded with the first pass), with the same request (`solveArgsOf`,
+`lib/solver/solveArgs.ts`, shared with `useSolverSession`), the same worker count (`resolveWorkerCount`) and
+the same `topN` / `topK`; one instance per pass, created at its start and released at its end (the
+Optimizer's belongs to its screen).
 
 ---
 
@@ -1059,6 +1128,12 @@ apps/renderer/src/
 │   │   ├── eeGems.ts               ← bestEeGemsFor: per-hero EE gems, the preset's pieces fixed
 │   │   ├── presetWorklist.ts       ← presetWorklistFor: the Worklist entry of a preset's hero
 │   │   └── optimize.ts             ← presetOptimizePatch + presetOptimizeNote: "Optimize preset →" (required effects, priority substats)
+│   ├── teams/
+│   │   ├── teams.ts                ← the teams model: ordered members (1 to 4), filters and retained build per member, memberExclusion, buildStaleness, teamWorklistPlan
+│   │   ├── teamContext.ts          ← teamContextOf + teamSolveScope: the Optimizer in team context (scope all, the member's exclusion)
+│   │   ├── buildTeam.ts            ← runTeamBuild + teamBuildNotice + buildTeamBlockedReason: "Build team", each member in order
+│   │   ├── teamSolver.ts           ← createTeamSolver: a pass's solves on the SolverOrchestrator (the team's rule)
+│   │   └── teamWorklist.ts         ← teamWorklistFor + upsertWorklistEntries + teamWorklistNotice: a team's "+ Worklist"
 │   ├── storage/
 │   │   ├── keys.ts                 ← registry of the gs.* keys (store, backup, merge on import): Backup's Export / Import
 │   │   ├── savedBuilds.ts          ← per-hero build bookmarks (localStorage)
@@ -1067,6 +1142,7 @@ apps/renderer/src/
 │   │   ├── rankDefaults.ts         ← default hero and preset ranks, set by App on every import
 │   │   ├── localPresets.ts         ← local presets (localStorage)
 │   │   ├── heroFilters.ts          ← per-hero kept filters (localStorage, written on every change)
+│   │   ├── teams.ts                ← the teams (gs.teams, localStorage)
 │   │   └── filterPresets.ts        ← per-hero filter sets (localStorage)
 │   └── solver/
 │       ├── types.ts                ← SolveRequest / SolveBuild / WorkerOutput / SolveFilters
@@ -1074,6 +1150,8 @@ apps/renderer/src/
 │       ├── reforge.ts              ← REFORGE_MODES (labels, tooltips) + the useReforged → reforgeMode migration
 │       ├── reroll.ts               ← Transistone potential (rerollPotential)
 │       ├── orchestrator.ts         ← Web Worker pool, fan-out/fan-in, top-N merge
+│       ├── solveArgs.ts            ← solveArgsOf + estimateArgsOf: one hero's request (Optimizer and Build team)
+│       ├── emptyReason.ts          ← deadSlotsReason + emptySolveReason: why a solve came back without a build
 │       ├── engine.ts               ← prepareContext + solveChunk + finalizeBuilds + TopKHeap + keepTopUnion + pruneDominatedForCp + simulateReforges
 │       ├── gems.ts                 ← buildGemPool + scoreGemPool + allocateGems + allocateGemsByCp
 │       ├── ratings.ts              ← computeCheapRatings + computeScore
@@ -1081,7 +1159,7 @@ apps/renderer/src/
 ├── design/
 │   ├── Shell.tsx                   ← header: tabs, capture pill, action button, Reload, update badge, Settings
 │   ├── GearCard.tsx                ← the one piece card (Gear, Heroes, Presets, Optimizer results, compact or not)
-│   ├── HeroPicker.tsx              ← the one hero picker, single (Optimizer, Reference) or multi (Don't take from…, Associated)
+│   ├── HeroPicker.tsx              ← the one hero picker, single (Optimizer, Reference, Teams' + Add hero with the members greyed out) or multi (Don't take from…, Associated)
 │   └── settings/                   ← SettingsModal + the six panes (SteamSetupPane, DataPane + UpdateCard, SolverPane, DisplayPane, BackupPane, AdvancedPane + LogsPane)
 └── screens/
     ├── BuildsScreen.tsx            ← Heroes tab: equipped/composed roster, rank, notes, computeAdvice, Optimize →
@@ -1093,7 +1171,7 @@ apps/renderer/src/
     │   ├── PriorityBanner.tsx      ← the "No priority set" / "Priority from outerpedia reco" banner
     │   ├── SubstatPriorityPanel.tsx · SetsPanel.tsx · AccessoryMainStatsPanel.tsx · EffectPanel.tsx · PassivesPanel.tsx
     │   ├── StatFiltersPanel.tsx · RatingFiltersPanel.tsx · OptionsPanel.tsx   ← the ten popovers
-    │   ├── ResultsTable.tsx        ← virtualized table, sort, heatmap, columns menu, height, threshold and pin menu
+    │   ├── ResultsTable.tsx        ← virtualized table, sort, heatmap, columns menu, height, threshold, pin and Use for team menu
     │   ├── ComparePanel.tsx        ← Compare panel: pinned build vs selected or loadout (lib/solver/compareBuilds.ts)
     │   ├── StatsPanel.tsx · BuildEffectsPanel.tsx · SubValuePanel.tsx · DmgPer1PctPanel.tsx · RightSidebar.tsx   ← right column
     │   ├── EquipBuildButton.tsx    ← Apply to snapshot (confirmation, greyed-out reason)
@@ -1101,6 +1179,8 @@ apps/renderer/src/
     │   ├── PieceDeltaTooltip.tsx   ← "why this piece?" on a card's hover (lib/solver/pieceDelta.ts)
     │   └── catalogs.ts · statColumns.ts ← catalogs from the inventory, stats/ratings tables
     ├── presets/PresetsScreen.tsx   ← Presets tab: per-preset cards (game order, class or rank filter / sort), game grid, reference, associated, EE gems, loss, overcap, rank and lock, local presets, + Worklist, Optimize → / Optimize preset →
+    ├── teams/TeamsScreen.tsx       ← Teams tab: one card per team, ordered members (⠿, ▲ / ▼), retained build (tiles, CP, Stale), Optimize →, + Add hero, + Worklist, Build team / Cancel
+    ├── teams/useTeamBuild.ts       ← the "Build team" pass held by App (one at a time, reasons of the members without a build, toast)
     ├── WorklistScreen.tsx          ← Worklist tab: per-hero cards, reservations, Apply to snapshot / Apply all, Remove
     ├── gear/                       ← Gear tab (formerly the Inventory and Home tabs): GearScreen.tsx (Overview / Pieces / Scrap sub-tabs), OverviewView.tsx + overview/
     └── inventory/                  ← the grid of Gear › Pieces and › Scrap: InventoryScreen, FilterModal, ScrapCard, ItemDetail, VirtualGearGrid
