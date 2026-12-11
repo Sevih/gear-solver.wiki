@@ -40,12 +40,40 @@ A Festival weapon at Exp 3,750 is +10 (raw curve: +6).
 
 **Gear vs stackable item**: `isGear(item, game)` returns true iff
 `game.equipment[ItemID]` exists under one of the engine's 8 slots (weapon …
-boots, exclusive, ooparts). Stackables (orbs / materials) are dropped, as are
-the Chaos equipment (reactor, module) and the Astral Prisms of client 1.4.23,
-absent from the contract (and left out even if a contract listed them one day
-under another slot). Without game data, the fallback keeps any item with a
+boots, exclusive, ooparts), or the `ItemID` is a Chaos reactor or module of
+`chaos-equipment.json` (`chaosSlotOf` → slot `chaosReactor` / `chaosModule`).
+Stackables (orbs / materials) and Astral Prisms are dropped; without
+`chaos-equipment.json` (a cache synced before the table, an optional file) the
+Chaos equipment is too, as before. A Chaos piece `equipment.json` listed under
+another slot stays out. Without game data, the fallback keeps any item with a
 non-empty `SubOptionList`: the wire doesn't carry the item type, so a Chaos
 piece with prism slots passes, of unknown slot like every other piece.
+
+**Chaos equipment (client 1.4.23)**: no enhance, no breakthrough; a line is
+worth its table value (`CItemMainOption.OptionValue` = `trunc(f32(1 + 0 + 0) × v
+× f32(1 + 0))`), and `CStatValue.SetItemOptionsValue` adds a reactor's lines to
+`ItemOptionValue` / `ItemOptionValueRate` like any main stat (except in PvP /
+RTA, `IsChaosGrowthExcludedContent`, a context the tool doesn't have).
+- Reactor: one main per `OptionList` id (one `MainOptionGroupID` group per slot,
+  `chaos-equipment.json › reactors[id].slots`). Stat line → `options.json`; ELEM
+  line (`IOT_BUFF`) → `buffs.json`, `combatOnly` (TARGET_ELEMENT condition,
+  `targetElement`; never read the element from the `buffId`: the `…_DARK_…`
+  buffs carry CET_LIGHT and vice versa).
+- Module: `SpecialOptionID` → `chaos-module-options.json` (`effect`, `level`,
+  1 = the strongest) in `GearPiece.chaosEffect`. Its `BT_STAT_PREMIUM` part
+  (unconditional, on self: only UO_MODULE_DEFFENDER_02 at 1.11.802) is also a
+  `fromBuff: true, source: "chaosModule"` main (the client feeds Chaos item buffs
+  to `SetBuffPremiumValue`); the rest is a combat effect, described only.
+- A Chaos piece's `SubOptionList` holds its Astral Prisms, in `GearPiece.prisms`
+  (`chaos-equipment.json › prisms` → a `buffs.json` buff, level = the number of
+  prisms of the same element on the piece, at least 1, `CItem.GetPrismBuffLevel`).
+  Never on the sheet: BT_STAT_SINGULARITY / CHAOS_LIFT / WORLD_BOSS apply in their
+  dungeon mode only (`CBuff`); shown "Singularity only"… No subs; the solver never
+  touches them, they follow their piece.
+- The solver picks one reactor and one module per solve (`lib/chaos/chaosPick.ts`,
+  `PrecomputedSolveContext.chaos`) and puts them in every build, out of
+  `pieceUids` (`SolveBuild.chaosUids`); a preset, read on its 8 slots, is
+  evaluated with the ones the hero wears (`presets/evaluate.ts`).
 
 ### Substats / gems
 
