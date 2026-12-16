@@ -33,10 +33,9 @@ button itself is the header's (or Setup's).
 3. On **Heroes**, click **Optimize →** on the hero to work on: the **Optimizer** opens on them,
    with the filters you left them with.
 4. Set what you want, or let the reco do it: with no priority set, **Solve** takes the weights of
-   the hero's Outerpedia reco; **Load reco** (Library) loads the whole reco (mains, effects,
-   sets, priority); the **Priority** popover sets the weights by hand; **CP** needs none.
-5. Add rules if you need them — **Sets**, **Mains**, **Weapons**, **Talismans**, **+15 passives**,
-   **Stat filters**…
+   the hero's Outerpedia reco; **Load reco** (Library) loads the whole reco (main stats, unique
+   pieces, sets, priority); the **Priority** popover sets the weights by hand; **CP** needs none.
+5. Add rules if you need them — **Sets**, **Unique gear**, **+15 passives**, **Stat filters**…
 6. Click **Solve**.
 7. Read: click a row of the table; **Current → Projected** shows the stat change, the line above
    the cards gives **ΔCP**, the cards show the pieces.
@@ -54,10 +53,13 @@ One card per **equipped** hero, showing their **composed final stats** — compu
 way the game does (validated to match the in-game character sheet) — their **CP**, and the
 in-game preset they wear when their loadout matches one (EE aside).
 
-- **Rank** — the box at the left of each card: 1 = most important, type a position, or drag the
-  ⠿ handle with **Sort: Rank**; empty = unranked = lowest. Every new hero gets a rank by CP as
-  soon as a capture is imported. The rank is what the Optimizer's **Equipped items ≤ Lower**
-  reads: a hero only takes pieces from heroes ranked below them.
+- **Rank** — the roster is in rank order by default (1 = most important); a ranked hero's card shows
+  **Rank n** under the portrait. Ranks aren't set here: they come from the presets. The heroes who are the
+  **reference** of a ranked preset are ranked in the order of their best such preset (preset ranks
+  1, 2, 5 give hero ranks 1, 2, 3); every other hero is unranked = lowest. Set them in **Presets › Re-optimize
+  order**. The rank is what the Optimizer's **Equipped items ≤ Lower** reads: a hero only takes pieces
+  from heroes ranked below them, so a ranked hero may take the pieces of every unranked one, and two
+  unranked heroes take nothing from each other.
 - **Advice** — each card auto-flags notable things: missing gear, a lone set piece (no bonus),
   3/4 of a set (one piece away from the 4-pc — and when a free piece of that set for the missing
   slot sits in your inventory, not reserved in the Worklist for another hero, it says so),
@@ -68,7 +70,7 @@ in-game preset they wear when their loadout matches one (EE aside).
 - **Optimize →** — opens the **Optimizer** on that hero.
 - **Roster filters** — **Search hero…** (the same search as every hero picker: the name shown,
   nickname, base name or id; "fusion" finds the Core Fusion heroes), element and class chips,
-  **Sort** by **CP** (the default) or by **Rank** (rank 1 first, unranked last, then CP), and
+  **Sort** by **Rank** (the default: rank 1 first, unranked last, then CP) or by **CP**, and
   **Reset** (clears the search and the chips, keeps the sort). They stay when you switch tabs and
   reset on the next launch. (A lock-state pill
   also appears if you enable the stat-lock tooling in **Settings › Advanced**.)
@@ -140,12 +142,20 @@ until you change them (**Clear** puts every weight back to 0).
   cards. Works with or without a reforge mode; ignored under **Maxed only**. The default for a
   hero's first solve is set in **Settings › Solver**, off out of the box; the choice you make for
   a hero stays with their filters.
+- **Empty slots** — click the slots this hero leaves empty in every build, laid out like the game's
+  equipment screen (Weapon, EE, Reactor, Helmet, Armor / Accessory, Talisman, Module, Gloves,
+  Boots; a slot left empty shows red): for a hero meant to fall early in a fight,
+  whose gear does more on the others. The sets count on the remaining pieces (three armor
+  pieces can still make a 2-piece set, not a 4-piece one), and the result card says « Helmet
+  left empty ». **Apply to snapshot** and **+ Worklist** take off what the hero wears there (a
+  « take off » line in the Worklist). Kept per hero with their filters, and per member in a
+  team.
 
 ### The filter popovers
 
 The buttons on the right of the first row, on one line (below the hero in a narrow window) —
-**Stat filters**, **Ratings**, **Priority**, **Mains**, **Sets**, **Weapons**, **Accessories**,
-**Talismans**, **+15 passives** — and **Options**, first on the second row ahead of
+**Stat filters**, **Ratings**, **Priority**, **Sets**, **Unique gear**, **+15 passives**, **Chaos** — and
+**Options**, first on the second row ahead of
 **Reforge**, open one popover each; the number on a button
 is how many rules it holds. Esc or a click outside closes it.
 
@@ -153,28 +163,38 @@ is how many rules it holds. Esc or a click outside closes it.
   puts them all back to 0. Under the sliders, **Top %**: a speed / quality dial (5 to 100, 100 =
   search everything). Lower = faster but may skip the absolute-best build — a warning above the
   table says when a search would take minutes.
+  A hero who can't crit (a passive zeroes their crit for good — Rhona, K.Tamamo, G.Nella) gets
+  their **CHC** and **CHD** sliders greyed: the score ignores them, crit gems aren't aimed for, and
+  the popover says so. A stat filter you set on them still applies.
 - **Sets** — two modes. **Require**: click an armor-set icon to cycle off → 2pc → 4pc → off in
   the active plan; a plan is an AND group (2pc A + 2pc B), **+ OR** adds an alternative plan, and
   a build matches if any plan holds (the **Match:** line spells it out). Steps your gear can't form
   are skipped. **Exclude**: click a set to keep it out of every build, whatever the plans. Pair a
   required set with **Allow broken sets** (Options) to still let the remaining slots be anything.
-- **Mains** — for Weapon / Accessory / Talisman, click a main-stat icon to cycle off → allowed →
-  excluded. Allowed = the mains you'll accept for that slot; excluded = never use a piece with
-  that main — e.g. rule out ATK talismans when a teammate already brings one (talisman mains are
-  shared by the team and don't stack). Only the mains you own appear.
-- **Weapons** and **Accessories** — click an effect icon to cycle off → required → excluded.
-  Required = only the pieces rolling one of the required effects; excluded = never that effect.
-  Empty = any effect. Only the effects you own (for the hero's class) appear.
-- **Talismans** — the same cycle, but each chip shows the talisman itself (the art of the first
-  one you own, on its rarity plate as in Gear), not its effect icon. A talisman advised by **Load reco** starts *preferred*
-  (dotted outline): used if you own one (any star of the same family), otherwise any talisman is.
-- **+15 passives** — three groups, **Weapon**, **Accessory** and **Armor** (the four armor pieces
-  together), each listing the Singularity passives your pieces of that group already carry
-  (DS DMG+, vs Fire DMG+, DMG-…); a group with none says *no +15 passive*. Click one to cycle
-  off → required → excluded. A required passive gets the five grade letters **C B A S S+** beside
-  it, bold, in the colors a piece's card shows them in: click one to set the minimum grade (C =
-  any grade); only the pieces carrying the passive at that grade or better stay, e.g. **DS DMG+**
-  required at **A** keeps the weapons with DS DMG+ in A, S or S+. Several required passives in a
+- **Unique gear** — the Weapon, the Accessory and the Talisman in three columns, for the hero's
+  class (named in the title). At the top of each column, its **main stats**: click one to cycle
+  off → wanted → excluded. Wanted = the mains you'll accept for that slot (several = any of them);
+  excluded = never use a piece with that main — e.g. rule out ATK talismans when a teammate already
+  brings one (talisman mains are shared by the team and don't stack). A main none of your pieces
+  has is greyed; one still picked (from a filter preset, say) shows amber: a click drops it. Below, **every unique piece** the class can wear, in the game's order: click one to
+  cycle off → required → excluded (several required = any of them; a talisman counts with all its
+  stars, and a filter preset that picked only one star counts for all of them; hover a piece to
+  see the other names its lower stars carry). The pieces you can use come first; then, greyed, the ones you own only with another
+  main stat (« Owned, not with ATK% »), then the ones you don't own. Picking a main stat re-sorts
+  the list. A piece you picked that you can no longer use shows amber: a click drops it. A
+  talisman advised by **Load reco** shows violet (*preferred*): used if you own one (any star of
+  the same family), otherwise any talisman is. **Clear** empties the panel.
+- **+15 passives** — every Singularity passive a +15 piece can roll, as a grid: one line per kind
+  (**All targets**, **In Singularity**, **Singularity Ult**, then **vs Earth** … **vs Dark** last), one column
+  per group, **Weapon**, **Accessory** and **Armor** (the four armor pieces together). A kind sits
+  on the same line in every column: **DMG+** on a weapon or accessory, **DMG−** on armor (armor
+  can't roll the Ultimate one: a dash). A passive none of your pieces carries is greyed and can't
+  be clicked; hovering it says so. Click one to cycle off → required → excluded. A required
+  passive gets its minimum grade beside it (**≥C** at first, in the color a piece's card shows the
+  letter in): left click one grade up, right click one down, from C (any grade) to S+; only the
+  pieces carrying the passive at that grade or better stay, e.g. **In Singularity** required on
+  the weapon at **≥A** keeps the weapons with DS DMG+ in A, S or S+. A pick kept by a filter
+  preset on a passive you no longer own shows amber: a click drops it. Several required passives in a
   group = any of them. A piece without a passive (below +15) is dropped as soon as its group has
   a required one — the filter never guesses the passive a piece would roll at +15 — and an
   excluded passive drops the pieces carrying it at any grade. When a slot ends up empty, the
@@ -183,6 +203,20 @@ is how many rules it holds. Esc or a click outside closes it.
   passive each piece carries goes into **DMG UP%** (weapon, accessory) or **DMG RED%** (armor) —
   and into the ratings and stat filters. The cell then shows a small cyan **+15**; hover it for
   the passives counted.
+- **Chaos** — the Chaos Reactor and Module the solve puts on the hero, for the hero's class (named
+  in the title), as two lists: **Reactor lines** (ATK%, C.DMG, DMG+ vs element…) and **Module
+  effects** (the effects of the class, in the game's words). Tick what you want and drag the ⠿
+  handle to order it by preference, first = best (↑ / ↓ on the handle work too; dropping an
+  unticked line among the ticked ones ticks it there). The number beside a ticked line is its
+  place, as the solver weighs it: the owned reactor whose lines best fill the places wins (place 1
+  weighs 3, place 2 weighs 2, the others 1); lines a reco set on the same level share a number and
+  weigh the same, and a line you don't own takes no place. For the module, the solver takes the
+  module carrying the first effect you own, at its best level. The letter on the right is the best rank you own (SSS to E);
+  what you don't own sits at the end, greyed, and can't be moved. Something you ticked that you
+  don't own (from a reco, or another class's effect) shows amber: untick it to drop it. **Load
+  reco** in the panel fills it from the hero's reco (its Chaos part only; the Library's Load reco
+  still loads everything). **Clear** empties it: the solver then wears the reactor that scores best
+  and the module of best level.
 - **Stat filters** — min / max on any final stat (e.g. SPD ≥ 200). Gems: a stat filter's minimum
   is served before the priority — a build short of it gets that stat's gems first, the priority
   fills the remaining slots; a build that only passes with its socketed gems keeps them (its
@@ -191,7 +225,8 @@ is how many rules it holds. Esc or a click outside closes it.
   DmgH), on **Score** and on **Swaps** — hover a name for what it measures.
 - **Options** — **Equipped items**, which gear worn by *other* heroes the solver may take:
   **None** (only the hero's own gear + free gear), **≤ Lower** (default — also gear on heroes
-  ranked strictly lower on Heroes; with no ranks set this falls back to own + free gear) or
+  ranked strictly lower, the ranks coming from the presets; with no ranks set this falls back to own +
+  free gear) or
   **All** (any equipped gear). Pieces **reserved by a Worklist entry** count as worn by the
   queued hero, so solving your next hero respects what earlier queued builds already took
   (under **All**, reservations are ignored like equipment is). Opened from a team member
@@ -202,8 +237,7 @@ is how many rules it holds. Esc or a click outside closes it.
   heroes you tick out of the solve (same hero list and search as the hero picker; the button
   shows how many are ticked, ✕ clears them).
 
-Pieces you marked **Never use** (in Gear, or on a result card) never enter a solve, and neither do
-the pieces of a **locked** preset (see Presets).
+Pieces you marked **Never use** (in Gear, or on a result card) never enter a solve.
 
 **reset filters**, at the right end of the row, puts every filter back to the defaults (the
 reforge mode and Transistone potential of **Settings › Solver**).
@@ -240,6 +274,11 @@ reforge mode and Transistone potential of **Settings › Solver**).
   combination.
 
 ### The right column
+
+Each panel folds onto its title with the ▾ before its name (**Fold all** at the top folds them all),
+and **Hide ›** hides the whole column behind a thin « Panels » strip on the right edge: its width
+goes to the result cards, which then fit the game's two rows of five on a wide window. Both
+choices are kept from one launch to the next.
 
 - **Current → Projected** — the hero's stats and CP with their loadout today, next to the
   selected build's, with the signed change per stat.
@@ -299,6 +338,11 @@ and the set bonuses aren't there: the **Effects** panel lists them for the whole
   in an in-game preset (the full names on hover when they don't fit);
 - **Never use**, top right of the card, which keeps the piece out of every solve from now on
   (**Never used — click to allow** brings it back).
+- **+N equivalent**, on the card's top edge, when you own other pieces identical to this one but
+  for their gems (the same talisman at the same level with the same main, or the same piece with
+  the same main, substats, reforges and +15 passive). The solver counts them once — one build
+  instead of N with the same numbers — and shows the one this hero wears, else a free one, else
+  the one of the lowest-ranked hero; hover the badge to see who holds the others.
 
 **Why this piece?** Rest the pointer on a card for a moment (or move the keyboard focus onto it):
 a popover tells what the piece brings **over the one the hero wears in that slot today**, in your
@@ -316,8 +360,7 @@ and stars next to the name), set names instead of piece names (« EE » for the 
 value stats with the substats two per row, gems as icons, one-line quality and effects (the
 Singularity +15 bonus as grade + short label + value, e.g. « S+ DS DMG+ +12% » for DMG within
 Dimensional Singularity or « vs Fire DMG- » for DMG taken from Fire targets; details on hover),
-the talisman's passive moved to the hover text of its name, the EE and the talisman sharing one
-card (seven cards, four then three, each half with its own icon), and a small **Never use** icon
+the talisman's passive moved to the hover text of its name, and a small **Never use** icon
 at the top right instead of the button (**preset ‹name›** right under it). A slot
 the build leaves empty says so on its card (« No weapon in this build »).
 
@@ -333,15 +376,13 @@ Pinned at the bottom: per slot, how many pieces survive the filters out of how m
 ## Presets — your in-game equipment presets
 
 One card per equipment preset saved in-game, in the **same order as the game's preset editor**
-(favorites first): its number, name and ★ (favorite), its class icon, its 7 pieces laid out like
-the game's equipment screen — Weapon, EE, Helmet, Armor / Accessory, Talisman, Gloves, Boots — and
+(favorites first): its number, name and ★ (favorite), its class icon, its pieces laid out like
+the game's equipment screen — Weapon, EE, Reactor, Helmet, Armor / Accessory, Talisman, Module,
+Gloves, Boots — and
 the heroes **currently wearing** it (**Worn by**: a loadout identical to the preset, EE aside). The
 EE is never part of a preset — each hero keeps their own: its cell shows the reference hero's EE,
 dimmed. On a wide window an open card shows the pieces on the left and the heroes on the right.
-Under each tile, the icon and value of the main stat that matters for it: the weapon's second main
-(the one that changes — every weapon has flat ATK first), the accessory's and the talisman's main;
-nothing under the helmet, armor, gloves, boots and EE (hover a tile's line for every main), the
-set name under the armor pieces. Between the pieces and the heroes, three lines: **Quality** (the
+Hover a tile for its main stats, substats and set. Between the pieces and the heroes, three lines: **Quality** (the
 six pieces' rolled substat ticks out of 6 × 23 = 138, each piece ascended and fully reforged;
 hover for the cap at the pieces' current investment), **Offensive** (the +15 roll grade of the
 weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" for a piece without a
@@ -350,15 +391,18 @@ weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" f
 - **The top line** — what a preset is, and the **loss threshold**: a **−/+** stepper inside the
   sentence (15 % by default, 5 to 50 % by steps of 5) sets when a hero's loss turns orange (see
   Scores below).
-- **Class filter and sort** — the class chips show only the presets of the ticked classes
-  (**Clear** resets them); **Sort: In-game** (the game's order), **Class** (grouped by class) or
-  **Rank** (rank 1 first, unranked last). A preset's class comes from its class-restricted weapon
+- **Class filter** — the cards always come in the game's order; the class chips show only the
+  presets of the ticked classes (**Clear** resets them). A preset's class comes from its class-restricted weapon
   or accessory, else from its reference hero, its wearers or its associated heroes.
 - **Expand all / Collapse all** — open or close every card at once (in-game and local, filtered or
   not). A card you open or close by hand afterwards keeps it until the next Expand all / Collapse
-  all. The chips, the sort and the open cards stay when you switch tabs, and reset on the next
+  all. The chips and the open cards stay when you switch tabs, and reset on the next
   launch.
-- **Reference** — the hero the preset was built for (solve them in the Optimizer as usual). If a
+- **Reference** — the hero the preset was built for (solve them in the Optimizer as usual). The
+  picker (and the **Associated** one) offers only the heroes of the preset's class, read from its class-restricted weapon and
+  accessory (all heroes when neither is restricted, or they disagree); a reference of another class
+  picked earlier stays, flagged (« … can't wear this preset's Striker weapon and accessory »), and
+  Re-optimize presets leaves that preset as it is with the same reason. If a
   single hero wears the preset, they're proposed by default.
 - **Associated** — the heroes you plan to share the preset with (add with the picker, remove
   with ✕). They wear it as-is and adjust through their own EE gems.
@@ -395,14 +439,14 @@ weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" f
   reco, they come from the preset alone.
 - **Optimize →** — on an associated hero's line: opens the Optimizer on that hero, like on the
   Heroes tab.
-- **Rank and lock** — each preset has a **rank**, like the heroes on the Heroes tab (1 = most
-  important; type a position, or drag the ⠿ handle with **Sort: Rank**; empty = unranked =
-  lowest; new presets get one in the in-game order as soon as a capture is imported).
+- **Rank** — each preset has a **rank**, the order presets are processed in (1 = most
+  important; unranked = lowest; new presets get one in the in-game order as soon as a capture is
+  imported). It isn't shown on the cards: **Re-optimize order** (header) opens the list of the
+  in-game presets by rank, with the hero Re-optimize would solve each for; drag the ⠿ handle (or
+  ↑ / ↓ on it) to reorder, ✕ to unrank.
   **Optimize preset →** never takes a piece from a preset ranked above or equal to it (unranked
-  counts as lowest). The **Lock** button (🔒 **Locked** once on) keeps a preset's pieces out of
-  every solve — any hero, any preset — except **Optimize preset →** on that preset itself; a
-  locked card has an amber outline. A lock holds pieces, not gems: the gems on a locked (or
-  higher-ranked) preset's Talisman can still be proposed, in the Optimizer as in the EE gems
+  counts as lowest). A rank holds pieces, not gems: the gems on a higher-ranked preset's Talisman
+  can still be proposed, in the Optimizer as in the EE gems
   here. In the Optimizer, a proposed piece that sits in another preset says **preset ‹name›**
   under its card's **Never use**.
 - **Warnings** — a piece no longer in your inventory (**missing**), or a piece that sits in
@@ -414,9 +458,43 @@ weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" f
   local preset** on an in-game card (same pieces, the hero shown as reference, the name cut to 12
   characters). They're listed under the in-game presets, most recent first, on the same card
   with a **Local** badge: the pieces (a missing one is marked), the reference hero's line with
-  their score and **Optimize →**. No rank, lock, associated heroes, Worklist or **Optimize preset
+  their score and **Optimize →**. No rank, associated heroes, Worklist or **Optimize preset
   →**; **Rename** in place, **Delete** asks for one more click (**Delete?**). They keep no piece
   away from a solve, and the class filter applies to them too.
+- **Re-optimize presets** (header) — solves again every in-game preset that has a reference hero
+  (the one its card shows: the hero you picked, else its only current wearer), as **Optimize preset →** would (the outfit's weapon, accessory and Talisman
+  effects required, its sets, the reco's main stats, priority from the outfit and the reco), with
+  the hero's own Optimizer filters (stat filters, crit and speed included, and required +15
+  passives), on today's stats: the pieces' current rolls, no reforge projection, and the best
+  outfit on the rule read in real rolls. A preset at **100 % CHC** today (real rolls) keeps it: it is
+  solved with CHC ≥ 100 % on top of those filters (not for a hero who can't crit), and with no outfit at
+  100 % it has no new outfit, with the reason — unless a preset applied before it took one of its pieces:
+  then it gets the best outfit left, and the window says the CHC was dropped. Presets go by hero rank,
+  then preset rank (**Re-optimize order**; a hero's rank is their best preset's place, so each hero's
+  presets come together). Each preset gets the best result on its rule: **Pick** on
+  the card, shown as soon as it has a reference (Damage, DPS, EHP, EHP × SPD or Score; by default the
+  reference hero's class's — Striker, Ranger, Mage: Damage; Defender: EHP; Healer: Score).
+
+  **One preset at a time.** A window opens on the first preset: its name, the reference hero (portrait
+  at the top right), its rule; its outfit today and the new one side by side, in the game's grid
+  (5 × 2: Weapon, EE, Reactor, Helmet, Armor / Accessory, Talisman, Module, Gloves, Boots), the
+  pieces that change highlighted (amber leaving, cyan coming); the stats below, each with its icon,
+  before → after: the rule's value first, then the CP, then every stat, PEN and CDMG RED included. **Apply** queues the new outfit in the Worklist at once and
+  keeps its pieces for the presets after it; **Skip** leaves the preset as it is and keeps its pieces.
+  Then the next preset is solved. The recommended button is highlighted: Apply when the new outfit
+  changes something and does no worse on the rule (and keeps 100 % CHC when the preset had it), Skip
+  otherwise. A preset whose piece was taken by a preset you applied before it says so (*Lost its
+  Weapon to ‹preset›*, the piece marked in red): Skip then leaves it without that piece. A second preset
+  of a hero you already applied isn't solved and can only be skipped (the Worklist holds one entry per
+  hero). The window shows the presets as they were when the pass started; Apply's Worklist entry is made
+  against what the hero wears when you click it. A preset
+  never takes a piece that a preset before it keeps (the new outfit you applied, or the one you
+  skipped), or a Worklist entry holds for another hero. **Stop** ends the pass
+  (after the preset being solved); what you applied stays in the Worklist. A summary then lists every
+  preset: applied, already worn, skipped, no outfit, or not reached. Nothing is written to the game:
+  once the hero wears the new outfit, save the preset again in-game, or the next pass starts from the
+  old one. Not while a team is being built or the Optimizer solves;
+  with no preset to solve, the button is greyed and says why beside it.
 
 ---
 
@@ -425,8 +503,24 @@ weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" f
 For the fights that call for their own team and builds (a World Boss, a Dimensional Singularity,
 a guild raid boss…): build each hero for that fight without regard for the rest of your roster.
 
-- **+ New team** (top right, with the name you type — 40 characters at most) adds a team card at
-  the top. **Rename** in place; **Delete team** asks for one more click.
+**Game mode › boss › teams.** The tab opens on one card per game mode — **World Boss**, **Guild
+Raid**, **Chaos Rift**, **Dimensional Singularity** —, with how many teams it holds and the boss
+of the current rotation (« Live now: Drakhan »). A mode shows its bosses as cards, those with a team
+first, « Live now » on the current one (Chaos Rift has no rotation); a boss shows its teams. The breadcrumb at the top
+(« Teams › World Boss › Drakhan ») goes back up. The modes and bosses come with the game data
+(Settings › Data); until the update that brings them, the tab says so.
+
+- **+ Custom mode** (on the hub) adds a mode of your own for a fight the list doesn't have (Arena,
+  a tower floor…). Give it bosses (**+ Add boss**), or keep its teams in the mode itself. **Delete
+  mode** and a boss's ✕ ask for one more click; their teams go to **Unsorted**.
+- **Unsorted** (on the hub, when it holds any) gathers the teams made before modes, and those
+  whose mode or boss is gone. **Move to…**, in each team's header, puts a team under any boss or
+  custom mode.
+- **Normal / Compact**, next to **+ New team**: Compact shows each team on one line (its heroes,
+  « 2/4 built · 1 stale », **Build team** and **+ Worklist**); a click on its name unfolds it
+  (several can be open at once), ⌄ folds it back.
+- **+ New team** (with the name you type — 40 characters at most, « New Drakhan team » when you
+  type none) adds a team under the boss (or the custom mode) you are on. **Rename** in place; **Delete team** asks for one more click.
 - **+ Add hero** picks from your roster: 1 to 4 heroes (the in-game team size), a hero already in
   the team greyed out. A hero can be in several teams. A new member starts on blank filters
   (Settings › Solver's reforge mode and Transistone potential), never on the filters you use for
@@ -444,6 +538,10 @@ a guild raid boss…): build each hero for that fight without regard for the res
   the hero's own gear only). The banner of **Optimize →** lists them (*Team talismans: ATK% +15%
   (Akarie)*), and its Current column counts them too. **Build team** uses the Talismans just kept
   for the members before and the current ones of the members after.
+- **CHC from team +…%** on a member's line: the crit chance the rest of the fight brings them that
+  the app can't read (another member's skill buff…), typed by hand. It counts in full, on top of the
+  team's Talismans: the Optimizer aims for 100 % minus it, the damage columns count it (capped at
+  100 %), the banner says it (*CHC from the team +41%*); the CP doesn't, like the game's.
 - **Optimize →** on a member opens the Optimizer on them with their filters for this team, under a
   banner (**Team: ‹name› · ‹hero› (2/4)**, **← Back to Teams**). Every filter you change goes to the
   team only, **Equipped items** is pinned to **All**, and **Use for team** (next to **+ Worklist**,
@@ -453,8 +551,11 @@ a guild raid boss…): build each hero for that fight without regard for the res
   their own filters and mode (the one of their kept build, Score if they have none; without a
   priority, Score takes the weights of the hero's reco — or goes by CP when there are none — as
   **SOLVE** does), on everything but your never-use pieces and the builds just kept for the members
-  before them (and without a Talisman of the main stat a member before them just got), and the best
-  result becomes their build. The member being solved says
+  before them (and without a Talisman of the main stat a member before them just got), and the
+  result their **Pick** rule chooses becomes their build: the best Damage, DPS, EHP or EHP × SPD
+  among the results, or the first by Score — by default the class's (Striker, Ranger, Mage:
+  Damage; Defender: EHP; Healer: Score), changed on the member's line. Build team never touches
+  your presets. The member being solved says
   **Solving…**; **Cancel** stops after that member (what was kept stays, the others keep their
   previous build). A member with no possible build gets **No build** and the reason. A notice
   sums it up (*GR PCU Ep1 built — 4/4 members*). One team at a time, and not while the Optimizer
@@ -680,7 +781,7 @@ passed).
   the same value). **Reset display settings to defaults** puts these three back.
 - **Backup** — **Export backup / Import backup**: one JSON file with everything you set up in the
   app — saved builds, filter sets (Optimizer and Gear), local presets, the heroes of your in-game
-  presets, hero and preset ranks, locked presets, never-use pieces, the worklist, your teams, hero notes, the
+  presets, preset ranks (and the hero ranks set by hand before they came from the presets), never-use pieces, the worklist, your teams, hero notes, the
   last filters per hero, the Optimizer layout, the Scrap default and your Solver, Display and
   developer settings (and the Presets loss threshold). The list is shown under the Export button.
   Never the captured gear: that comes from the game (re-capture it on the other PC). Import merges:

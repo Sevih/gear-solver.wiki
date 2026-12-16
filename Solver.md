@@ -386,16 +386,13 @@ edge), then:
 
 ### Filter popovers (`BuilderToolbar.tsx`, `PopoverButton`)
 
-Nine buttons on one line on the right of row 1 (an `ml-auto flex-wrap` group: in a window too narrow for it, it
-drops below the hero, still flush right), in the bar's order: Stat filters, Ratings, Priority, Mains, Sets,
-Weapons, Accessories, Talismans, +15 passives; the tenth, **Options**, opens row 2, ahead of Reforge (all at
-`h-6`, 10.5 px text, like Reforge and the toggles of row 2). Talismans and +15 passives open their panel from
-their right edge (`align="right"`) so it stays inside the toolbar's width; the other seven, and Options, from
-their left edge (measured at 1280 px: Accessories, the rightmost of the seven, ends 68 px from the edge without
-badges; Talismans opened from the left overflowed by 36). The group fits to the right of the hero from a window of
-about 1350 px without badges (774 px of buttons); at 1280 px it drops below the hero. One popover
-open at a time (outside click or Esc closes it); a button's badge counts the constraints it holds (Options:
-those off the defaults, plus the heroes ticked in Don't take from…). Each popover is a `Panel` component
+Six buttons on one line on the right of row 1 (an `ml-auto flex-wrap` group: in a window too narrow for it, it
+drops below the hero, still flush right), in the bar's order: Stat filters, Ratings, Priority, Sets, Unique gear,
++15 passives, then Chaos; **Options** opens row 2, ahead of Reforge (all at `h-6`, 10.5 px text, like Reforge and
+the toggles of row 2). Unique gear, +15 passives and Chaos open their panel from their right edge
+(`align="right"`) so it stays inside the toolbar's width; the others, and Options, from their left edge. One
+popover open at a time (outside click or Esc closes it); a button's badge counts the constraints it holds
+(Options: those off the defaults, plus the heroes ticked in Don't take from…). Each popover is a `Panel` component
 (`screens/builder/Panel.tsx`), described here in the manual's order.
 
 #### Priority (`screens/builder/SubstatPriorityPanel.tsx`)
@@ -434,31 +431,39 @@ state).
 - **Exclude** — a click = `toggleExcludedSet`: the global `excludedSets` list, orthogonal to the plans (an
   excluded set enters no build).
 
-#### Mains (`screens/builder/AccessoryMainStatsPanel.tsx`)
-Three rows (`MAIN_STAT_SLOTS`: Weapon / Accessory / Talisman). Each row shows the mains actually present in the
-inventory for that slot (icon chips, the screen's `mainStatCatalogs`). A click cycles off → **allowed** (cyan,
-`toggleMainPick`; OR-allow: a piece is dropped if none of its mains match) → **excluded** (rose, ✕,
-`toggleMainExclude`: a piece carrying that main never enters the pool, tested before the acceptable ones) → off.
-A main is never both (`toggleMainPick` / `toggleMainExclude` clear the other state). Use case: the Talisman,
-whose mains are shared by the team and don't stack — exclude ATK when a teammate already wears one. The "Mains"
-button counter counts allowed + excluded; the reco doesn't touch exclusions.
-
-The other slots (helmet/armor/gloves/boots) don't appear: their main is fixed in-game.
-
-#### Weapons, Accessories, Talismans (`screens/builder/EffectPanel.tsx`)
-Three buttons, three panels (`EffectPanel`, parameterized by `group`: `weapon` / `accessory` / `talisman`) of
-effect chips, filtered by the hero's class (gated by `classLimit`), keyed on the piece's `setId`. A click =
-`cycleEffectPick` (`nextChipState`): `off → required → excluded → off`. Tooltip: name + (N owned) / T4 desc /
-state. A chip's icon (`EffectIconChip`, `iconKind`): the effect icon for Weapons and Accessories
-(`EffectEntry.icon`), the item's art for Talismans (`iconKind="item"`, `EffectEntry.image`: the art of the first
-owned piece of that `setId`, `effectCatalogFromInventory`, served at `/img/equipment/<image>.webp`, on that piece's
-rarity plate, `EffectEntry.rarity` → `raritySlotBg`, as the Gear tiles paint it); no image → the effect's initials. Each button's badge counts the picks of its group.
+#### Unique gear (`screens/builder/UniqueGearPanel.tsx`, `uniqueGear.ts`)
+One panel for the three slots whose main is chosen in-game, **Weapon**, **Accessory** and **Talisman** (it replaced
+the Mains, Weapons, Accessories and Talismans panels, demand 8, mock-up validated by sevih 16/12 14:03). Per column:
+- **Main stat**: the mains seen on that slot in the inventory, any class (`mainStatCatalogFromInventory`; a stat
+  every piece has, flat ATK on weapons, is left out), text chips. A click cycles off → **wanted** (cyan,
+  `toggleMainPick`; several = any of them: a piece is dropped if none of its mains match) → **excluded** (rose,
+  struck through, `toggleMainExclude`: a piece carrying it never enters the pool, tested before the wanted ones)
+  → off; a main is never both. A main no piece the hero can wear has is greyed; one still picked shows amber so it
+  can be dropped. Use case: the Talisman, whose mains are shared by the team and don't stack.
+- **Unique pieces**: every unique weapon, accessory or talisman of the hero's class, owned or not
+  (`uniqueGearCatalog`: `equipment.json`, `grade` `unique`, `classLimit` empty or the hero's), in the game's order
+  (`setId`), named and drawn after its top star on its rarity plate. A weapon or accessory is one `setId` (the same
+  at every star); a talisman is its family, the talismans of the same `name` (one `setId` per star, as
+  `talismanFamilyKeys`), whose keys move together (`cycleUniquePick`). A click: `off → required → excluded → off`
+  (`nextChipState`). The pieces come in three groups (`uniqueGearView`), each in the game's order: **usable** (an
+  owned copy passes the column's main-stat picks, `fitsMains`, the engine's rule), then greyed under « Owned, not
+  with ‹stat› » (owned only with other mains), then greyed under « Not owned ». A greyed piece isn't clickable; one
+  required or excluded shows amber and a click drops it (`clearUniquePick`). A piece of another class stays listed
+  while a pick holds it. Tooltip: name, the other names of its lower stars (same effect, `otherNames`), T4 text,
+  state (with the usable count). A family's state over its stars is `familyState`
+  (`lib/solver/talismanFamily.ts`): a pick on one star counts for the family, required over excluded over
+  preferred (R-148); the engine reads the talisman picks the same way (`spreadFamilyPicks` over
+  `talismanFamilies`), so a filter preset saved before the panel, with one star picked, solves as it shows.
+  A main stat picked that no wearable piece has shows amber and a click drops it (R-147).
+The title names the hero's class; **Clear** drops the mains and pieces of the three slots (`clearUniqueGear`).
+The badge counts the mains wanted or excluded and the pieces picked, a talisman family once (`uniqueGearPickCount`).
 A talisman advised by **Load reco** (`Talisman` of `/api/reco`, `translateReco.ts`) arrives, with its whole
 family (the talismans of the same `name` in `equipment.json`: the advice names the 6★, the 4★/5★ have their own
 `setId`, `talismanFamilyKeys`), in the **`preferred`** state (dashed outline, `~` badge): if at least one piece
 of the talisman pool — after every `allow()` filter — carries one of the preferred `setId`s, the pool is narrowed
 to those; otherwise it stays open, as with no advice (never 0 builds because of a preferred talisman, unlike
-`required`). Under "keep current", the worn talisman stays locked. A click turns it into `required`. The Load
+`required`); in the panel it shows violet (used if owned), never greyed out. Under "keep current", the worn
+talisman stays locked. A click turns it into `required`. The Load
 reco status says when no member of the advised families is owned.
 
 #### +15 passives (`screens/builder/PassivesPanel.tsx`)
@@ -488,8 +493,9 @@ expensive computation not available at compile time.
 
 #### Options (`screens/builder/OptionsPanel.tsx`)
 - **Equipped items** (`equippedScope`, action `setEquippedScope`, **default ≤ Lower**) — which pieces equipped on
-  **other** heroes the solver may draw from. Default `lower`: only heroes ranked **strictly lower** (auto-ranked
-  by CP on import, by App, without opening Heroes: `useRankDefaults`) → never strips an equal/higher hero.
+  **other** heroes the solver may draw from. Default `lower`: only heroes ranked **strictly lower** (the ranks come
+  from the presets: `heroRanksOf`, App, each preset's reference hero at their best preset's place, the others
+  unranked) → never strips an equal/higher hero.
   Without a ranking it degrades to own+free (`isLowerPriority` ∞>∞ = false). `None` = own + free, `All` = any
   equipped piece (the old default, silent stealing possible). The scope applies to the **effective owner** =
   worklist claim ?? `equippedBy`: a piece reserved by another hero's queued build counts as equipped on that hero
@@ -497,10 +503,9 @@ expensive computation not available at compile time.
   (`buildGemPool`) follows the same rule. In team context (a member's "Optimize →", Teams tab), the scope is
   pinned to `All` and greyed out with the reason, and the gems of the pieces retained by the other members
   leave the gem pool (cf. "Teams tab"). The **in-game presets** add to it, whatever the scope (`presetHolds`,
-  cf. Engine Reference §1.6): the pieces of a **locked** preset never come out, except for "Optimize preset →" on
-  that preset; "Optimize preset →" doesn't take the pieces of a preset of equal or better rank. Pieces only: the
-  gems of a locked or better-ranked preset's Talisman stay in the gem pool (a lock holds pieces, not gems; they
-  change freely). The Optimizer says so in the Library ("Optimizing preset ‹name› (rank N) — …", lost on a hero
+  cf. Engine Reference §1.6): "Optimize preset →" doesn't take the pieces of a preset of equal or better rank.
+  Pieces only: the gems of a better-ranked preset's Talisman stay in the gem pool (a preset holds pieces, not
+  gems; they change freely). The Optimizer says so in the Library ("Optimizing preset ‹name› (rank N) — …", lost on a hero
   switch) and the gear cards name the preset a piece comes from ("preset ‹name›" under their Never use).
 - **Keep current** (`keepCurrent`, `setOption`) — locks the already-equipped slots to their current piece (gems
   are still re-allocated).
@@ -518,7 +523,7 @@ expensive computation not available at compile time.
 The link at the end of row 2 sends `resetAll` with `to: filterDefaults(defaultReforgeMode,
 defaultRerollPotential)`: it **restores the defaults** — `INITIAL_FILTERS` with the default reforge mode and
 Transistone of Settings › Solver — and doesn't empty the reducer (Top % back to 60, Equipped items to ≤ Lower,
-Allow broken sets to true). The "Never use" pieces (`excludedPieceUids`, global) and the preset locks aren't
+Allow broken sets to true). The "Never use" pieces (`excludedPieceUids`, global) and the preset ranks aren't
 filters: it leaves them alone.
 
 ### Results table (`screens/builder/ResultsTable.tsx`)
@@ -538,7 +543,8 @@ build where a piece carries a counted requested passive (above) carry a cyan "+1
 saved builds' `ReforgeContext`). Sort by clicking the header (null → desc → asc → null). **columns** menu
 (show/hide columns, persisted `gs.builder.cols`, controlled `ColumnsMenu`) opened by the table bar's button **or
 by right-clicking any header** (`onContextMenu` on the header `<tr>`). The **height** slider of the same bar sets
-`resultRows` (5 to 15 rows, `gs.builder.resultRows`, the value of Settings › Display › Result rows); the table is
+`resultRows` (5 to 15 rows, 5 by default since 16/12 — a stored 12, the old default, moved to 5 once by
+`lib/storage/resultRowsDefault.ts`; `gs.builder.resultRows`, the value of Settings › Display › Result rows); the table is
 virtualized and scrolls past it. **Right-clicking a cell** of a stat, a rating or CP → a "Min ≥ v" / "Max ≤ v"
 menu (v as displayed): sets the bound (`setStatFilter` / `setRatingFilter`, the other bound kept), which the
 popovers show, and re-runs the solve in the last solve's mode (SOLVE before any solve), once per gesture, the
@@ -559,8 +565,10 @@ itself — the loadout's stats are `composition.current` as captured, its rating
 hero's damage profile, its score `computeScore` in the solve's priority, its CP `currentCp`). Logic in
 `lib/solver/compareBuilds.ts`: `compareBuilds(a, b, pieceByUid)` → per axis (`SOLVER_STATS`, crit on its raw
 sum; `TABLE_RATINGS` but CP; score; CP) both values and `b − a` (null when a side is unknown), and per slot (engine
-order) both pieces, `differs` by uid (an empty slot on one side differs). Each side shows its eight slots in
-`GAME_GEAR_GRID` (two rows of four `SlotMini` tiles, 48 px, 36 px under Compact result cards), the differing ones
+order) both pieces, `differs` by uid (an empty slot on one side differs). Each side shows its ten slots in
+the game's narrow layout (`GearGrid layout="narrow"`, `HERO_GRID_NARROW`: Weapon, Helmet, Armor / Accessory,
+Gloves, Boots / EE, Reactor / Talisman, Module, the last two rows centered; `SlotMini` tiles, 48 px, 36 px under
+Compact result cards), the differing ones
 outlined in amber, the others dimmed; the header line reads "N pieces differ, M swaps vs loadout" (M = the
 right-hand build's live swaps, `diffBuildVsLoadout`; the pinned one's against the loadout). × closes and unpins.
 **Crit past 100**: the CHC cell shows the sheet's value ("100%") followed by an amber "+42"
@@ -577,7 +585,15 @@ loadout (the orchestrator's `"brokenSets"` cause) → the table says so and offe
 Top %).
 
 ### Right column (`StatsPanel.tsx`, `BuildEffectsPanel.tsx`, `SubValuePanel.tsx`, `DmgPer1PctPanel.tsx`, `RightSidebar.tsx`)
-Full height, next to the table and the cards, in this order:
+Full height, next to the table and the cards, in this order. Each panel folds onto its title (a chevron before
+it, `Panel`'s `foldId`, read from `SidePanelsContext`; "Fold all" / "Unfold all" above them), and "Hide ›" hides
+the column behind a 28 px "Panels" strip, the results taking its width (sevih, 16/12 14:45). Both kept across
+launches in one map, `gs.builder.side` (`screens/builder/sidePanels.ts`: a panel's id → folded, `column` → the
+column hidden; backed up with the Optimizer layout). A `Panel` outside the column (toolbar popovers) doesn't fold. "Fold all" reads only the panels on screen (each
+registers while mounted: Effects, Sub tick and Damage hide without a build or a hero). With the Library folded or
+the column hidden, the last Load reco result and the "Optimize preset →" note show under the toolbar
+(`RecoStatusLines`; Load reco also runs from the priority banner and the Chaos panel) — the panel isn't reopened
+(R-154).
 - **Current → Projected** (`screens/builder/StatsPanel.tsx`) — `FinalStats` and CP of the hero's current loadout
   (left column) vs the selected build's (right column, em-dash until a row is clicked). Read-only. The projected
   column carries a **signed numeric Δ** per axis (`proj − current`, rounded) on top of the green/red tint — the
@@ -608,7 +624,7 @@ Full height, next to the table and the cards, in this order:
   - **Save as local preset…** — an inline field (12 characters, `LOCAL_PRESET_NAME_MAX`): the build's 7 pieces,
     without the EE, become a local preset (`lib/storage/localPresets.ts`), the hero as reference.
   - The "Optimize preset →" status line (`presetStatus`: "Optimizing preset ‹name› (rank N) — pieces of
-    higher-ranked and locked presets excluded").
+    higher-ranked presets excluded").
   - **Saved builds** — a click = `restoreBuild` (the build comes back in the table and on the cards; a solve still
     running is cancelled first, so its results can't replace it); ✕ deletes it.
   - **Filter sets** — a click = `loadPreset` of the named set; ✕ deletes it.
@@ -653,10 +669,10 @@ opens Gear on the piece (`InventoryDrill.pieceUid`). The Worklist states what it
 (`RESERVATION_NOTE`, the `worklistClaims` behavior above).
 
 ### Piece cards (`screens/builder/BottomGearBand.tsx`, `design/GearCard.tsx`)
-8 cards — one per slot, in the game's equipment-screen order (`GAME_GEAR_GRID`, shared with Heroes and Presets):
-a fluid grid (`repeat(auto-fit, minmax(…, 1fr))`) of four columns at most, 4 × 2 Weapon | EE | Helmet | Armor /
-Accessory | Talisman | Gloves | Boots when the band allows it, each column at least 320 px wide (and at least a
-quarter of the band less its three 8 px gutters), each card as wide as its column (`GearCardPanel`'s `fluid`:
+10 cards — one per slot, in the reading order of the game's equipment screen (`HERO_GRID`, shared with Heroes,
+Presets and Teams; Compare takes the game's narrow layout, `HERO_GRID_NARROW`; sevih 16/12): a fluid grid (`repeat(auto-fit, minmax(…, 1fr))`) of five columns at
+most, 5 × 2 Weapon | EE | Reactor | Helmet | Armor / Accessory | Talisman | Module | Gloves | Boots when the band
+allows it, each column at least 320 px wide (and at least a fifth of the band less its four 8 px gutters), each card as wide as its column (`GearCardPanel`'s `fluid`:
 `w-full`); narrower, the same order wraps. Outside the band (Gear › Pieces, tooltips, presets) the card keeps its
 fixed width (`w-80`, `w-56` compact). The name runs on two lines at most (`line-clamp-2`) and the slot and the
 class ("Striker Exclusive") are two `span`s that wrap under each other rather than under the wearer's portrait
@@ -675,10 +691,9 @@ column's "Effects" panel shows them), the EE shows only its image and gems, and 
 (`+n` cyan, `T+n` violet) on a substat column as wide as Gear's. An empty card says "No weapon in this build" (or
 "No weapon yet" before any selection, "Solve, then pick a build in the table."). On top:
 - **Compact mode** (Settings › Display › Compact result cards, `gs.builder.compactCards`, off by default):
-  columns at least 224 px wide, the EE and the talisman in ONE card
-  (`ResultPairDetail`: EE on top, talisman below, a rule between them, each with its own exclude action), so seven
-  cells as 4 + 3 in the `COMPACT_GEAR_GRID` order (Weapon | EE + Talisman | Helmet | Armor / Accessory | Gloves |
-  Boots), each card at its own content height (no stretching to the row's tallest); no piece icon; header =
+  columns at least 224 px wide, the same ten cards in the same order (one card each since 16/12: no more
+  EE + Talisman and Reactor + Module pairs), all ten cards as tall
+  as the tallest (as in full mode: `gridAutoRows: 1fr`, each card `h-full` in the band, O1 16/12); no piece icon; header =
   `compactName` ("EE", the set name for an armor piece, the piece name otherwise, without "- [Singularity]" but with
   the gradient, on two lines when the column is narrow), with on its right two right-aligned lines: the stars and
   the breakthrough (`6★ | T2`, `6★` alone without breakthrough) then the enhance (`+15`), and under it, aligned
@@ -689,8 +704,7 @@ column's "Effects" panel shows them), the EE shows only its image and gems, and 
   Singularity effects on one line (icon + signed value; the +15 bonus as colored grade + icon + short label +
   value, `S+ DS DMG+ +12%`, through `singularityShortLabel` / `singularityGrade`; or short name); the talisman's
   multi-tier passive not rendered, its text (visible tiers, active first, separated by "·") in the name's
-  `title`; the exclude / include icon (`CardActions`) at the top right, after the portrait (`headerAction`), one per
-half in the pair card, no footer. Gear and the tooltips (the
+  `title`; the exclude / include icon (`CardActions`) at the top right, after the portrait (`headerAction`), no footer. Gear and the tooltips (the
   same `GearCardBody`, never compact) don't change.
 - **Talisman / EE**: the build's recommended gem allocation (stat + value, **swap** badge if it differs from the
   socketed gems).
@@ -755,16 +769,14 @@ pure and tested (`lib/presets/presetRows.ts` → `presetRows(inventory)`): a pie
 presets may play the same fight) are flagged on the tile and in a banner. An empty preset is listed
 collapsed.
 
-**Layout.** The pieces follow the 4 × 2 grid of the game's equipment screen (`GAME_GEAR_GRID` from `design/tokens.ts`, in engine slots):
-Weapon, EE, Helmet, Armor / Accessory, Talisman, Gloves, Boots; `PRESET_SLOTS` keeps its 7 slots (signature,
+**Layout.** The pieces follow the 5 × 2 grid of the game's equipment screen with the Chaos pieces (`HERO_GRID`
+from `design/tokens.ts`, drawn by `design/GearGrid.tsx`, the grid Heroes, Teams and the Empty slots popover share
+too; sevih 16/12): Weapon, EE, Reactor, Helmet, Armor / Accessory, Talisman, Module, Gloves, Boots; `PRESET_SLOTS` keeps its 7 slots (signature,
 worklist, tests), only the display grid changes, and a piece of unknown slot follows the grid. The EE cell
 shows the EE the card's reference hero wears today (`referenceUid`, or the proposed unique wearer, `eeOf`),
 dimmed, tooltip "EE isn't part of a preset — each hero keeps their own"; without a reference (or an EE), an
-empty dashed cell. Under each tile, the icon and value of the main that tells something for its slot
-(`presetTileMain`, `lib/presets/presetQuality.ts`): on the weapon the first main that isn't the flat ATK
-every weapon carries (nothing otherwise), on the accessory and the talisman their first main, nothing on
-helmet, armor, gloves, boots and EE; hovering lists every main, and the set name stays under the armor
-pieces. Between the grid and the hero lines, a column of three lines: **Quality** `X / 138`, the
+empty dashed cell. Nothing under the tiles (sevih, 16/12: the main stat and the set name under them went;
+the tile's hover detail has both). Between the grid and the hero lines, a column of three lines: **Quality** `X / 138`, the
 rolled ticks of the six pieces weapon, accessory, helmet, armor, gloves, boots (`gearPieceQuality`) against a
 fixed 6 × 23 cap (ascended + fully reforged), the cap for the current investment in the tooltip;
 **Offensive** `S / A`, the +15 (Singularity) roll grades of the weapon and accessory (`singularityGrade`);
@@ -783,23 +795,24 @@ top bar carries the five class chips (`CLASSES` from `lib/gear/overviewStats.ts`
 "Sort: In-game · Class · Rank" selector and "Clear". A preset's class (`presetClasses`) comes from its pieces (a
 weapon or accessory restricted to a class, `GearPiece.classLimit`; two different classes are both kept),
 else from the reference hero, the wearers, then the associated heroes; otherwise it is unknown. A filter
-keeps a card with one of its classes ticked and hides empty or unknown-class cards; "Class" sorts by the
-card's first class in chip order (only the ticked ones while filtering), unknown last, the game's order
-within a class (`arrangePresets`). The class icon shows next to the name; the pill adds "· K shown" when
-cards are hidden. The chips, the sort, the last "Expand all / Collapse all" and each card's open state are
-view state: kept across a tab switch (sessionStorage, `gs.presets.classFilter`, `gs.presets.sort`,
-`gs.presets.forced`, `gs.presets.open`), not across a relaunch.
+keeps a card with one of its classes ticked and hides empty or unknown-class cards (`filterPresets`); the
+cards stay in the game's order, the only order shown (P1, 16/12: no "Class" or "Rank" sort any more). The
+class icon shows next to the name; the pill adds "· K shown" when cards are hidden. The chips, the last
+"Expand all / Collapse all" and each card's open state are view state: kept across a tab switch
+(sessionStorage, `gs.presets.classFilter`, `gs.presets.forced`, `gs.presets.open`), not across a relaunch.
 
-**Rank and lock.** Each in-game preset has a **rank** (`gs.presets.rank`, `lib/storage/presetPriority.ts`, a
-positional 1..N model like the heroes': `RankInput` + the ⠿ handle under "Sort: Rank", `reorderRank` /
-`moveRankBefore`) and a **Lock** / 🔒 **Locked** button (`gs.presets.locked`, `toggleLocked`, amber outline). The
+**Rank.** Each in-game preset has a **rank** (`gs.presets.rank`, `lib/storage/presetPriority.ts`, a
+positional 1..N model like the heroes'), the order presets are processed in, not shown on the cards: it is
+edited in the **Re-optimize order** panel (P3, `ReoptimizeOrderPanel`, `lib/presets/reoptimizeOrder.ts`: the
+in-game presets by rank, unranked last; ⠿ drag, ↑ / ↓ on the handle, ✕ unranks, `rankAfterDrop` /
+`rankAfterStep` over `reorderRank`); no lock since 16/12 (`gs.presets.locked` stays stored, unread). The hero
+ranks come from them (`lib/presets/heroRankFromPresets.ts`). The
 default ranks are no longer set when the screen mounts: App sets them **on every import**
 (`hooks/useRankDefaults.ts` → `rankDefaults` of `lib/storage/rankDefaults.ts`, in the game's order, below the
-ranks already set; a preset whose rank was cleared stays unranked), as for the heroes — so the Optimizer reads
+ranks already set; a preset whose rank was cleared stays unranked) — so the Optimizer reads
 ranked presets without the tab ever being opened. The solver reads them through `presetHolds`
 (`lib/presets/presetHolds.ts`, cf. § 4, Options popover): "Optimize preset →" takes no piece from a preset of
-equal or better rank, and a locked preset's pieces come out in no solve but its own. **The lock holds pieces,
-never gems**: neither the Optimizer's gem pool nor the EE gems proposed here take it into account (see below).
+equal or better rank. **A rank holds pieces, never gems**: neither the Optimizer's gem pool nor the EE gems proposed here take it into account (see below).
 
 **Local presets.** Under the in-game presets, a "Local presets" section (`lib/storage/localPresets.ts`): a name
 (12 characters, the game's limit) + 7 pieces, no EE, made by the Optimizer's "Save as local preset…" or an in-game
@@ -825,8 +838,8 @@ each hero tunes is the gems of **their own** EE. `bestEeGemsFor` (`lib/presets/e
 the engine does, pieces fixed: `buildGemPool` restricted to the gems of the hero's EE and those of the
 Talismans / EEs nobody wears (never the preset's pieces, even free, nor a piece another hero wears, nor a
 free piece the Worklist reserves for another hero — `worklistClaims`, the same value as the Optimizer and
-Heroes —, nor the hero's own Talisman, which comes off when the preset goes on; another preset's lock or
-rank plays no part, as in the Optimizer: the gems of a locked preset's free Talisman are on offer), `scoreGemPool` with the hero's priority
+Heroes —, nor the hero's own Talisman, which comes off when the preset goes on; another preset's rank
+plays no part, as in the Optimizer: the gems of a better-ranked preset's free Talisman are on offer), `scoreGemPool` with the hero's priority
 (fillers by `dmg` gain on the preset, `gemDmgGains`), `allocateGemsCapped` on the EE's slots alone
 (`gemSlotsOf`, CHC without the EE gems for the cap). A gem already socketed keeps its socket
 (`alignToSockets`, the fewest Worklist lines) and a socket the pick leaves empty keeps its gem (the game
@@ -993,7 +1006,7 @@ Optimizer's belongs to its screen).
 
 ## 5. Gems — greedy sub-solver
 
-**Pool**: multiset of the non-null `gemSlots[]` of the **eligible** Talismans + EE in the inventory (gems are swappable in-game). Eligibility (`buildGemPool`) mirrors the piece-pool rule: the current hero's gear is always in; gear equipped on another hero is gated by `equippedScope` (`none`/`lower`/`all`); gear on an excluded hero is never counted. The in-game presets play no part: the gems of a locked or better-ranked preset's Talisman stay in the pool (a lock holds pieces, not gems). Without this gate, the solver would propose gems that require unequipping the Talisman/EE of an out-of-scope hero.
+**Pool**: multiset of the non-null `gemSlots[]` of the **eligible** Talismans + EE in the inventory (gems are swappable in-game). Eligibility (`buildGemPool`) mirrors the piece-pool rule: the current hero's gear is always in; gear equipped on another hero is gated by `equippedScope` (`none`/`lower`/`all`); gear on an excluded hero is never counted. The in-game presets play no part: the gems of a better-ranked preset's Talisman stay in the pool (a preset holds pieces, not gems). Without this gate, the solver would propose gems that require unequipping the Talisman/EE of an out-of-scope hero.
 
 **Scoring**: for each gem, `score = priority × (value / ROLL_NORMS)`. Normalized to allow cross-stat comparison. Sorted desc. **In SOLVE CP without a user priority**, the "priority" passed is not empty but the **CP weights** (`cpStatWeights`: ΔCP of a ROLL_NORM-sized bump of each stat, evaluated at the current build). Otherwise (raw `value/norm` ranking), the allocator preferred dmg-reduce/flat gems (big magnitude, ~0 CP) over atk/crit/pen gems → a CP solve could return **less** CP than the equipped build. A stat already at its CP cap (e.g. CRC ~100%) gets a ~0 weight. These weights are linear (one bump per stat, ATK% weighed on a flat ATK bump): they order the pool, but the SOLVE CP allocation itself goes by marginal CP (below).
 
@@ -1180,7 +1193,7 @@ apps/renderer/src/
 │   │   └── recoPriority.ts         ← recoPriorityOf: the priority alone, set by Solve with no weights
 │   ├── presets/
 │   │   ├── presetRows.ts           ← in-game presets: pieces, wearers (presetSignature), missing / shared pieces, class, filter / sort
-│   │   ├── presetHolds.ts          ← preset ranks + locks → held pieces (solver, "from preset ‹name›")
+│   │   ├── presetHolds.ts          ← preset ranks → held pieces (solver, "from preset ‹name›")
 │   │   ├── evaluate.ts             ← evaluatePresetFor + bestKnownFor + presetLoss + heroBases + presetOvercap (Presets tab)
 │   │   ├── eeGems.ts               ← bestEeGemsFor: per-hero EE gems, the preset's pieces fixed
 │   │   ├── presetWorklist.ts       ← presetWorklistFor: the Worklist entry of a preset's hero
@@ -1195,8 +1208,8 @@ apps/renderer/src/
 │   │   ├── keys.ts                 ← registry of the gs.* keys (store, backup, merge on import): Backup's Export / Import
 │   │   ├── savedBuilds.ts          ← per-hero build bookmarks (localStorage)
 │   │   ├── presetHeroes.ts         ← reference + associated heroes per preset (localStorage)
-│   │   ├── presetPriority.ts       ← preset ranks and locks (localStorage)
-│   │   ├── rankDefaults.ts         ← default hero and preset ranks, set by App on every import
+│   │   ├── presetPriority.ts       ← preset ranks (localStorage)
+│   │   ├── rankDefaults.ts         ← default preset ranks, set by App on every import
 │   │   ├── localPresets.ts         ← local presets (localStorage)
 │   │   ├── heroFilters.ts          ← per-hero kept filters (localStorage, written on every change)
 │   │   ├── teams.ts                ← the teams (gs.teams, localStorage)
@@ -1224,18 +1237,18 @@ apps/renderer/src/
     ├── builder/                    ← Optimizer tab
     │   ├── BuilderScreen.tsx       ← useReducer(SolverFilters) + layout + hero switch + builds/presets/reco + selected build
     │   ├── useSolverSession.ts     ← orchestrator wiring: solve/cancel, pre-solve estimate, progress, results
-    │   ├── BuilderToolbar.tsx      ← row 1 (hero, Score | CP, Solve / Cancel, Filter, the ten filter popovers on the right (Chaos last), on one line) + row 2 (Options, Reforge, toggles, reset filters)
+    │   ├── BuilderToolbar.tsx      ← row 1 (hero, Score | CP, Solve / Cancel, Filter, the seven filter popovers on the right (Chaos last), on one line) + row 2 (Options, Reforge, toggles, reset filters)
     │   ├── PriorityBanner.tsx      ← the "No priority set" / "Priority from outerpedia reco" banner
-    │   ├── SubstatPriorityPanel.tsx · SetsPanel.tsx · AccessoryMainStatsPanel.tsx · EffectPanel.tsx · PassivesPanel.tsx
+    │   ├── SubstatPriorityPanel.tsx · SetsPanel.tsx · UniqueGearPanel.tsx (uniqueGear.ts) · PassivesPanel.tsx
     │   ├── StatFiltersPanel.tsx · RatingFiltersPanel.tsx · OptionsPanel.tsx   ← the ten popovers
     │   ├── ResultsTable.tsx        ← virtualized table, sort, heatmap, columns menu, height, threshold, pin and Use for team menu
     │   ├── ComparePanel.tsx        ← Compare panel: pinned build vs selected or loadout (lib/solver/compareBuilds.ts)
-    │   ├── StatsPanel.tsx · BuildEffectsPanel.tsx · SubValuePanel.tsx · DmgPer1PctPanel.tsx · RightSidebar.tsx   ← right column
+    │   ├── StatsPanel.tsx · BuildEffectsPanel.tsx · SubValuePanel.tsx · DmgPer1PctPanel.tsx · RightSidebar.tsx   ← right column (folds: sidePanels.ts)
     │   ├── EquipBuildButton.tsx    ← Apply to snapshot (confirmation, greyed-out reason)
     │   ├── BottomGearBand.tsx · FilterFooter.tsx   ← the selected build's cards, pinned footer
     │   ├── PieceDeltaTooltip.tsx   ← "why this piece?" on a card's hover (lib/solver/pieceDelta.ts)
     │   └── catalogs.ts · statColumns.ts ← catalogs from the inventory, stats/ratings tables
-    ├── presets/PresetsScreen.tsx   ← Presets tab: per-preset cards (game order, class or rank filter / sort), game grid, reference, associated, EE gems, loss, overcap, rank and lock, local presets, + Worklist, Optimize → / Optimize preset →
+    ├── presets/PresetsScreen.tsx   ← Presets tab: per-preset cards (game order, class or rank filter / sort), game grid, reference, associated, EE gems, loss, overcap, local presets, + Worklist, Optimize → / Optimize preset →
     ├── teams/TeamsScreen.tsx       ← Teams tab: one card per team, ordered members (⠿, ▲ / ▼), retained build (tiles, CP, Stale), Optimize →, + Add hero, + Worklist, Build team / Cancel
     ├── teams/useTeamBuild.ts       ← the "Build team" pass held by App (one at a time, reasons of the members without a build, toast)
     ├── WorklistScreen.tsx          ← Worklist tab: per-hero cards, reservations, Apply to snapshot / Apply all, Remove
