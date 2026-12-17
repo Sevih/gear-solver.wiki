@@ -49,6 +49,27 @@ button itself is the header's (or Setup's).
 
 ## Heroes — your roster
 
+Two views: **Progress** (opened first) and **Stats and gear**.
+
+### Progress
+
+Where each hero stands against the maximum, read from your capture: level, skills (or the Core
+Fusion tier), affinity, transcendence and Exclusive Equipment. The heroes of your presets come
+first, in rank order, then the others, the closest to done first. Click a hero to see each step
+and what it still costs.
+
+- **Ready** — your stock covers everything the hero still needs. **Stock short** — something is
+  missing; the hero's panel says what. **N to raise** — N steps are left and the app can't tell if
+  you have enough: part of your stock isn't read (hero pieces, for instance), marked **?**.
+- **To farm** — what you need, have and miss, for the **Presets** heroes or for **All followed**.
+  The stock goes to the heroes in the list's order: what one takes is gone for the next.
+- **Chests** — the ones where you pick the content are counted. For the random ones, only what
+  they always give, like gold, is counted; they are listed under the table.
+- **Heroes followed** — click the count at the top right, or open **Settings › Heroes**: a switch
+  per rarity (1★, 2★, 3★), then hero by hero.
+
+### Stats and gear
+
 One card per **equipped** hero, showing their **composed final stats** — computed exactly the
 way the game does (validated to match the in-game character sheet) — their **CP**, and the
 in-game preset they wear when their loadout matches one (EE aside).
@@ -436,14 +457,18 @@ weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" f
   require: the ones the preset already forms (checked) and those of Outerpedia's reco (unchecked).
   Several checked means any one of them; none checked leaves the sets open. Your stat bands and
   options stay as they were. The Optimizer's Library says where the substats come from; offline, or without a
-  reco, they come from the preset alone.
+  reco, they come from the preset alone. The filters and priority you then set are kept **for that
+  preset**: opening it again brings them back, and optimizing the same hero on their own, in a team or
+  on another preset doesn't change them. **Start over** replaces them with the preset's effects and
+  sets and the reco.
 - **Optimize →** — on an associated hero's line: opens the Optimizer on that hero, like on the
   Heroes tab.
 - **Rank** — each preset has a **rank**, the order presets are processed in (1 = most
-  important; unranked = lowest; new presets get one in the in-game order as soon as a capture is
-  imported). It isn't shown on the cards: **Re-optimize order** (header) opens the list of the
-  in-game presets by rank, with the hero Re-optimize would solve each for; drag the ⠿ handle (or
-  ↑ / ↓ on it) to reorder, ✕ to unrank.
+  important; unranked = lowest). By default it is the order of the cards, the game's: favorites
+  first, then your own order. **Re-optimize order** (header) lists the in-game presets by rank,
+  with the hero Re-optimize would solve each for. Turn **Same order as the presets** off there to
+  set another order: drag the ⠿ handle (or ↑ / ↓ on it) to reorder, ✕ to unrank. The button then
+  turns amber, **≠ preset order**, while the two orders differ.
   **Optimize preset →** never takes a piece from a preset ranked above or equal to it (unranked
   counts as lowest). A rank holds pieces, not gems: the gems on a higher-ranked preset's Talisman
   can still be proposed, in the Optimizer as in the EE gems
@@ -465,7 +490,8 @@ weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" f
   (the one its card shows: the hero you picked, else its only current wearer), as **Optimize preset →** would (the outfit's weapon, accessory and Talisman
   effects required, its sets, the reco's main stats, priority from the outfit and the reco), with
   the hero's own Optimizer filters (stat filters, crit and speed included, and required +15
-  passives), on today's stats: the pieces' current rolls, no reforge projection, and the best
+  passives) — or, on a preset you already tuned in the Optimizer, with the filters and priority you set
+  there (its line says **Your filters**; **Start over** on the card goes back to the outfit and the reco) —, on today's stats: the pieces' current rolls, no reforge projection, and the best
   outfit on the rule read in real rolls. A preset at **100 % CHC** today (real rolls) keeps it: it is
   solved with CHC ≥ 100 % on top of those filters (not for a hero who can't crit), and with no outfit at
   100 % it has no new outfit, with the reason — unless a preset applied before it took one of its pieces:
@@ -779,9 +805,10 @@ passed).
   under the Optimizer's results; Gear and tooltips unchanged) and **Result rows**, the height of the
   Optimizer's results table (5 to 15 rows, 12 by default — the **height** slider above the table sets
   the same value). **Reset display settings to defaults** puts these three back.
+- **Heroes** — the heroes followed in **Heroes › Progress**: a switch per rarity, then hero by hero.
 - **Backup** — **Export backup / Import backup**: one JSON file with everything you set up in the
   app — saved builds, filter sets (Optimizer and Gear), local presets, the heroes of your in-game
-  presets, preset ranks (and the hero ranks set by hand before they came from the presets), never-use pieces, the worklist, your teams, hero notes, the
+  presets, preset ranks (and the hero ranks set by hand before they came from the presets), never-use pieces, the worklist, your teams, hero notes, the followed heroes, the
   last filters per hero, the Optimizer layout, the Scrap default and your Solver, Display and
   developer settings (and the Presets loss threshold). The list is shown under the Export button.
   Never the captured gear: that comes from the game (re-capture it on the other PC). Import merges:

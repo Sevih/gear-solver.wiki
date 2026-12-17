@@ -292,7 +292,12 @@ to Presets), and opening a hero **restores** their kept set (`loadPreset`) inste
 hero switch as on a relaunch; distinct from the named **Filter sets**. A hero with no kept set starts from
 `filterDefaults` (the default reforge mode and Transistone of Settings › Solver) with the priority from
 `priorityOf` (`lib/heroPriority/weights.ts`: their most recent saved build's, if any), the same one Presets
-scores them with. The *results* start empty on each hero switch.
+scores them with. The *results* start empty on each hero switch. A preset and a team member have filters and a
+priority of their own: a preset's ("Optimize preset →") live in `gs.solver.presetFilters`
+(`lib/storage/presetFilters.ts`, keyed by number + reference hero), written at the first change or solve made on it,
+reopened as they are, and read by the Re-optimize pass and by the reference hero's score in Presets. A preset never
+tuned starts from the hero's filters with `presetOptimizePatch`'s patch; **Start over** goes back to that. Moving from
+one context to another (`sourceKey`) empties the results.
 
 ### Toolbar, row 1 — hero and Solve (`screens/builder/BuilderToolbar.tsx`)
 
@@ -805,7 +810,9 @@ class icon shows next to the name; the pill adds "· K shown" when cards are hid
 positional 1..N model like the heroes'), the order presets are processed in, not shown on the cards: it is
 edited in the **Re-optimize order** panel (P3, `ReoptimizeOrderPanel`, `lib/presets/reoptimizeOrder.ts`: the
 in-game presets by rank, unranked last; ⠿ drag, ↑ / ↓ on the handle, ✕ unranks, `rankAfterDrop` /
-`rankAfterStep` over `reorderRank`); no lock since 16/12 (`gs.presets.locked` stays stored, unread). The hero
+`rankAfterStep` over `reorderRank`). By default (`gs.presets.rankFollowsOrder`, the panel's "Same order as the
+presets" switch) the rank **is** the in-game order, read again at every import (`effectivePresetRank`); turned
+off, the stored ranks count and the button turns amber when the two orders differ (`orderDiffers`); no lock since 16/12 (`gs.presets.locked` stays stored, unread). The hero
 ranks come from them (`lib/presets/heroRankFromPresets.ts`). The
 default ranks are no longer set when the screen mounts: App sets them **on every import**
 (`hooks/useRankDefaults.ts` → `rankDefaults` of `lib/storage/rankDefaults.ts`, in the game's order, below the
