@@ -138,7 +138,7 @@ for a Min the objective's builds already met, it cut those, its strongest pieces
 (Max SPD 164 alone → builds at 162; Min 162 + Max 164 → none). The prune first keeps the objective's slice alone, then
 bounds the sheet over that slice (`sheetUpperBound`: each bucket entry at its per-slot maximum, summed; the Talisman +
 EE gem part at the best of their socketed gems or the pool's `gemSlots` strongest; the best set bonus, a 4-pc or two
-2-pc, over the sets and levels of the armor pools, the lost-HP sets included with "Simulate 50% HP"; the team buffs
+2-pc, over the sets and levels of the armor pools, the lost-HP sets never counted; the team buffs
 whole); a Min under that bound engages its scorer,
 the slots are split again and the other Mins re-checked, until stable. A Min the objective's slice reaches therefore
 leaves the pools as without it.
@@ -212,14 +212,12 @@ For each combo that passes phase 4:
      of `computeFinalStatsFromPrefix`, hence the same sheet **bit for bit** as the full re-sum (`computeFinalStats`,
      which stays the compose of the out-of-loop paths: heroes, cards, presets). `finalStatsFromBucketArray` is the
      formula itself; the record path goes through it too.
-   - **"Simulate 50% HP"** (Settings › Solver, `SolveRequest.lostHpFraction`): the lost-HP sets' buffs (Revenge,
-     Patience, Swiftness) at 50 % HP (`lostHpBucketAdds`, resolved with the set bonuses once per boots node) are
-     added after the team buffs, in every sheet of the loop — bounds, Score, ratings, filters — but the CP's,
-     recomposed without them (`cpOf`); in SOLVE, the CP of every build that can enter the heap is computed in the
-     loop, `finalizeBuilds` doesn't redo it. The formula and the routing (buff rate, SPD into `spdRate`) are in
-     [Engine Reference §2.6](Engine-Reference#26-set-bonuses-composebuildtscomputesetbonuses). With the setting
-     on, a line above the results table says so, and the set effect's tooltip ("combat" pill) adds the value
-     counted ("counted at 50% HP: ATK +160%").
+   - **Lost-HP sets** (Revenge, Patience, Swiftness): never in the loop's sheets (bounds, Score, ratings,
+     filters, CP), as the game out of combat. Their buffs at 50 % HP (`lostHpBucketAdds`, resolved once per boots
+     node) give a build the heap admits its `halfHp` (`halfHpOf`): the table's "@50%" columns. The formula and the
+     routing (buff rate, SPD into `spdRate`) are in
+     [Engine Reference §2.6](Engine-Reference#26-set-bonuses-composebuildtscomputesetbonuses). The set effect's
+     tooltip ("combat" pill) adds the value at 50 % HP ("counted at 50% HP: ATK +160%").
    - `pieces` is a hoisted array (mutated in place) to avoid 10M+ allocations.
    - `gemDelta` is pre-aggregated (cf. § Gems). The pre-gem CHC is read on the buckets filled with the default gems
      (`critRateUncappedOf`, CHC is additive) and the sheet is composed **once**, with the allocation that wins (crit
@@ -510,8 +508,8 @@ expensive computation not available at compile time.
   leave the gem pool (cf. "Teams tab"). The **in-game presets** add to it, whatever the scope (`presetHolds`,
   cf. Engine Reference §1.6): "Optimize preset →" doesn't take the pieces of a preset of equal or better rank.
   Pieces only: the gems of a better-ranked preset's Talisman stay in the gem pool (a preset holds pieces, not
-  gems; they change freely). The Optimizer says so in the Library ("Optimizing preset ‹name› (rank N) — …", lost on a hero
-  switch) and the gear cards name the preset a piece comes from ("preset ‹name›" under their Never use).
+  gems; they change freely). The Optimizer says so in the line above the results ("Optimizing preset ‹name› (rank N) — …", its (?);
+  lost on a hero switch) and the gear cards name the preset a piece comes from ("preset ‹name›" under their Never use).
 - **Keep current** (`keepCurrent`, `setOption`) — locks the already-equipped slots to their current piece (gems
   are still re-allocated).
 - **Allow broken sets** (`allowBrokenSets`, `setOption`, default **true**) — *true*: a partial required set
@@ -628,8 +626,6 @@ the column hidden, the last Load reco result and the "Optimize preset →" note 
     the filter set that produced it under the same name (`lib/storage/filterPresets.ts`).
   - **Save as local preset…** — an inline field (12 characters, `LOCAL_PRESET_NAME_MAX`): the build's 7 pieces,
     without the EE, become a local preset (`lib/storage/localPresets.ts`), the hero as reference.
-  - The "Optimize preset →" status line (`presetStatus`: "Optimizing preset ‹name› (rank N) — pieces of
-    higher-ranked presets excluded").
   - **Saved builds** — a click = `restoreBuild` (the build comes back in the table and on the cards; a solve still
     running is cancelled first, so its results can't replace it); ✕ deletes it.
   - **Filter sets** — a click = `loadPreset` of the named set; ✕ deletes it.
@@ -801,14 +797,14 @@ top bar carries the five class chips (`CLASSES` from `lib/gear/overviewStats.ts`
 weapon or accessory restricted to a class, `GearPiece.classLimit`; two different classes are both kept),
 else from the reference hero, the wearers, then the associated heroes; otherwise it is unknown. A filter
 keeps a card with one of its classes ticked and hides empty or unknown-class cards (`filterPresets`); the
-cards stay in the game's order, the only order shown (P1, 16/12: no "Class" or "Rank" sort any more). The
+cards stay in the game's order, the only order shown (16/12: no "Class" or "Rank" sort any more). The
 class icon shows next to the name; the pill adds "· K shown" when cards are hidden. The chips, the last
 "Expand all / Collapse all" and each card's open state are view state: kept across a tab switch
 (sessionStorage, `gs.presets.classFilter`, `gs.presets.forced`, `gs.presets.open`), not across a relaunch.
 
 **Rank.** Each in-game preset has a **rank** (`gs.presets.rank`, `lib/storage/presetPriority.ts`, a
 positional 1..N model like the heroes'), the order presets are processed in, not shown on the cards: it is
-edited in the **Re-optimize order** panel (P3, `ReoptimizeOrderPanel`, `lib/presets/reoptimizeOrder.ts`: the
+edited in the **Re-optimize order** panel (`ReoptimizeOrderPanel`, `lib/presets/reoptimizeOrder.ts`: the
 in-game presets by rank, unranked last; ⠿ drag, ↑ / ↓ on the handle, ✕ unranks, `rankAfterDrop` /
 `rankAfterStep` over `reorderRank`). By default (`gs.presets.rankFollowsOrder`, the panel's "Same order as the
 presets" switch) the rank **is** the in-game order, read again at every import (`effectivePresetRank`); turned
@@ -882,10 +878,18 @@ Optimize →) when there is at least one; a new reference or a changed outfit (n
 checked → `setPlans: []` → one empty plan, sets open. Without
 a reco (404, error, offline): the preset alone. The Optimizer receives the patch with `initialHeroUid`
 (`initialPatch`) and merges it once the hero's filters are loaded — never onto the outgoing hero's; the
-status line (`presetOptimizeNote`) names the preset, says the same weapon / accessory / talisman effects are
-required and gives the number of priority substats and their source — the preset's pieces plus the named
-outerpedia reco build, or the pieces alone —, then the sets ("Sets: ‹plan› or ‹plan›." or "Sets open."), then
-the notes.
+line above the results says "Optimizing preset #<num> <name> (rank N) — same rules applied" and its (?) the
+detail (`presetOptimizeNote`, one line each): the same weapon / accessory / talisman effects required; the
+number of priority substats and their source — the preset's pieces plus the named outerpedia reco build, or the
+pieces alone —; the sets ("Sets: ‹plan› or ‹plan›." or "Sets open."); the notes; the pieces of better-ranked
+presets left out.
+
+**The line above the results (sevih, 18/12).** One short line, the detail in its (?) (`RuleHelp`,
+`lib/optimizerHeadline.ts`): the hero alone ("Optimizing ‹hero› — your filters": their filters, the pieces'
+scope, the sets), a preset ("— same rules applied" after "Optimize preset →", "— your last filters" on its kept
+filters, `PRESET_KEPT_NOTE`), a team member (the violet banner: "Team ‹name› · member p of n: ‹hero› — team
+rules", the (?) holding the All scope, the Talisman mains taken and the team Talisman buffs counted), a
+Re-optimize presets step (the (?) after its rule).
 
 **Priority.** `priorityOf` (`lib/heroPriority/weights.ts`, the same source as the Optimizer) reads, in order,
 the priority the Optimizer keeps for the hero (`gs.solver.heroFilters`, localStorage, written at every change
