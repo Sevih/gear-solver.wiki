@@ -7,7 +7,7 @@ The window has six tabs, in the order of a session — **Heroes**, **Optimizer**
 **Teams**, **Worklist**, **Gear** — plus a **Settings** modal. The header, top-right, holds:
 
 - the **capture pill** — one word for where the capture stands (Checking… · Steam not found ·
-  Plugin needed · Plugin update available · Game closed · Waiting for game · Live); hover it for
+  Plugin needed · Plugin update available · Game closed · Waiting for game · Live · Capture broken, when a game update stops the plugin from reading); hover it for
   the detail and the game folder;
 - next to it, the one button that unblocks you, when there is one: **Install plugin** / **Update
   plugin** / **Launch game** (the same as in **Settings › Setup**);
@@ -171,6 +171,23 @@ until you change them (**Clear** puts every weight back to 0).
   left empty ». **Apply to snapshot** and **+ Worklist** take off what the hero wears there (a
   « take off » line in the Worklist). Kept per hero with their filters, and per member in a
   team.
+- **Target** — the boss this build is for. **World Boss**: pick the league and phase, and the rank reached. **Guild
+  Raid**: the main boss or a sub-boss, the stage, and the Geas taken against the main boss (only those that change the
+  damage are listed). Unless you pick, it is the last phase of the hardest league, or the main boss, at the highest rank
+  or stage; a member given per class or element (« per Striker in the team ») is counted from the team, or typed without
+  one. The +15 passives of Dimensional Singularity do nothing there. **Dimensional Singularity**: the boss and the EX Buff you fight it with
+  (★ = the boss's own; a green one boosts this hero; **None** = up to rank SSS). **Dmg**, **DmgS**,
+  **Mcd**, **McdS** and **DmgH** are then counted against that boss: its DEF and damage reduction, the
+  element, the EX Buff, and the +15 passives that work there (DMG in Dimensional Singularity, its
+  Ultimate one, DMG against the boss's element), marked **+15** on the damage. Under **In this
+  fight**, tick what applies (boss enraged, broken, a debuff on it, a state this hero's own skills or EE ask for, the Quirk Infusion of the day…). For a hero who transforms, **Form rated** picks which form the damage is
+  counted for; its name is on the damage columns. A bonus per ally missing (Demiurge Luna transformed) asks how many are, 0 to 3, empty places included. A bonus per buff or debuff (on the hero, the team or the boss) asks how many there are: count the game's buffs, not the icons. The debuffs the attack puts on before it hits and the buff every Dimensional Singularity boss always has are added for you. The Chaos Module's damage counts, except fixed damage and
+  Dual Attack damage, as the panel reminds you. The unique effects of weapons and accessories count: always-on ones by themselves (Thumping Odyssey…); under **Weapon and accessory effects**, tick a state or a named effect (Increased Attack, Marked…), or type stacks, Health missing or buffs, for the pieces this hero's class can wear. A named effect counts once, even on two pieces. What a piece gives the other members only isn't counted, and the panel says so. In a team, the conditions on its
+  members are checked for you, and a team placed at a boss gives it to its members. The results come
+  sorted by damage, and say which boss they are counted against. A minimum on a damage rating is
+  compared with those numbers, usually much lower: lower an old one, or it may leave no build. Stats, CP, Score and EHP don't
+  change, and damage taken isn't counted. Use the numbers to compare builds: they haven't all been
+  checked in battle.
 
 ### The filter popovers
 
@@ -183,7 +200,9 @@ is how many rules it holds. Esc or a click outside closes it.
 - **Priority** — a slider per stat (−1 to 3): higher = the solver values it more; **(clear)**
   puts them all back to 0. Under the sliders, **Top %**: a speed / quality dial (5 to 100, 100 =
   search everything). Lower = faster but may skip the absolute-best build — a warning above the
-  table says when a search would take minutes.
+  table says when a search would take minutes. When pieces are left out, **Solve** searches a second
+  time with the pieces that do most for what the hero is built for: the preset's or the team member's
+  **Pick**, else Damage for a Striker, Ranger or Mage, EHP for a Defender (a Healer keeps one search).
   A hero who can't crit (a passive zeroes their crit for good — Rhona, K.Tamamo, G.Nella) gets
   their **CHC** and **CHD** sliders greyed: the score ignores them, crit gems aren't aimed for, and
   the popover says so. A stat filter you set on them still applies.
@@ -223,7 +242,8 @@ is how many rules it holds. Esc or a click outside closes it.
   for DS DMG+ (or vs Fire DMG+, DMG-…) means building for that content, so the value of the
   passive each piece carries goes into **DMG UP%** (weapon, accessory) or **DMG RED%** (armor) —
   and into the ratings and stat filters. The cell then shows a small cyan **+15**; hover it for
-  the passives counted.
+  the passives counted. With a **Target**, the passives that work on the boss count in its damage
+  instead of **DMG UP%**, and one against another element still picks the pieces but adds nothing.
 - **Chaos** — the Chaos Reactor and Module the solve puts on the hero, for the hero's class (named
   in the title), as two lists: **Reactor lines** (ATK%, C.DMG, DMG+ vs element…) and **Module
   effects** (the effects of the class, in the game's words). Tick what you want and drag the ⠿
@@ -272,6 +292,11 @@ reforge mode and Transistone potential of **Settings › Solver**).
   and EE not counted; 0 = the build is reached as is; hover for the detail, e.g. *3 pieces — 2 to
   enhance (+10 → +15), 5 reforges, 1 to ascend*; hidden with reforge **Off**). The first row is
   selected after a solve.
+- Besides the best Scores, a **Score** solve lists the 100 best builds of each rating column (HpS, Ehp,
+  EhpS, Dmg, DmgS): sort on one to see the best the search found for it. For the column the hero is
+  judged on (Dmg for Strikers, Rangers and Mages, Ehp for Defenders, or the **Pick** of the preset or team
+  member), the best builds also get the gems that raise it, within your filters: the same pieces can then show
+  up twice, with the gems of your priority and with those (tagged **gems: Ehp** in the row's corner).
 - Click a column header to sort; **right-click** a header (or the **columns** button) to show or
   hide columns. **Right-click a value** (a stat, a rating or CP) → **Min ≥** / **Max ≤** that value:
   the bound lands in the filter popovers and the solve re-runs, the row you clicked kept in the results
@@ -499,7 +524,11 @@ weapon / accessory) and **Defensive** (helmet / armor / gloves / boots), "–" f
   outfit on the rule read in real rolls. A preset at **100 % CHC** today (real rolls) keeps it: it is
   solved with CHC ≥ 100 % on top of those filters (not for a hero who can't crit), and with no outfit at
   100 % it has no new outfit, with the reason — unless a preset applied before it took one of its pieces:
-  then it gets the best outfit left, and the window says the CHC was dropped. Presets go by hero rank,
+  then it gets the best outfit left, and the window says the CHC was dropped. A **minimum the preset
+  doesn't reach today** is lowered to what it has (the window says which); the others stay. When nothing
+  better comes out within the minimums, the window shows the best outfit without them and what it gives
+  up (*+67% EHP, but SPD 183 (minimum 260)*): you can apply it, Skip stays the recommended button.
+  Only the Chaos reactor and module the hero wears count. Presets go by hero rank,
   then preset rank (**Re-optimize order**; a hero's rank is their best preset's place, so each hero's
   presets come together). Each preset gets the best result on its rule: **Pick** on
   the card, shown as soon as it has a reference (Damage, DPS, EHP, EHP × SPD or Score; by default the
@@ -534,17 +563,38 @@ For the fights that call for their own team and builds (a World Boss, a Dimensio
 a guild raid boss…): build each hero for that fight without regard for the rest of your roster.
 
 **Game mode › boss › teams.** The tab opens on one card per game mode — **World Boss**, **Guild
-Raid**, **Chaos Rift**, **Dimensional Singularity** —, with how many teams it holds and the boss
+Raid**, **Chaos Rift**, **Dimensional Singularity**, **Pursuit Operation** —, with how many teams it holds and the boss
 of the current rotation (« Live now: Drakhan »). A mode shows its bosses as cards, those with a team
-first, « Live now » on the current one (Chaos Rift has no rotation); a boss shows its teams. The breadcrumb at the top
+first, « Live now » on the current one (Chaos Rift and the Pursuit Operation have no rotation); a boss shows its teams. The breadcrumb at the top
 (« Teams › World Boss › Drakhan ») goes back up. The modes and bosses come with the game data
 (Settings › Data); until the update that brings them, the tab says so.
 
 - **+ Custom mode** (on the hub) adds a mode of your own for a fight the list doesn't have (Arena,
   a tower floor…). Give it bosses (**+ Add boss**), or keep its teams in the mode itself. **Delete
   mode** and a boss's ✕ ask for one more click; their teams go to **Unsorted**.
-- **Unsorted** (on the hub, when it holds any) gathers the teams made before modes, and those
-  whose mode or boss is gone. **Move to…**, in each team's header, puts a team under any boss or
+- **In-game teams** (on the hub, under the modes) shows the teams of the game's preparation screen:
+  name, CP, each hero at their position. **Import** makes a team of the same heroes here, without
+  builds, under **Unsorted**. They come with the game's login; a team you change in the game follows
+  within seconds with the capture plugin 0.7.0 or later (**Settings › Setup** updates it).
+- **Saved lineups** (below) shows the lineups you saved in the game after a fight, by content
+  (**Dimensional Singularity**, **Pursuit Operation**, **World Boss**, **Guild Raid**) and boss: the
+  damage, the heroes at their position with their rank in the chain order, and how many of the
+  pieces they wore are no longer in your inventory or on another hero now. **Show pieces** lists
+  them hero by hero. **Import** makes a team of it under its boss (two for a World Boss), the
+  saved pieces as the builds. They need the plugin
+  0.7.0 or later, and the content's screen opened once in the game. Some of the game's saves lack a
+  part of the pieces: the line says how many slots, and so do the imported build and its Worklist entry
+  (*3 slots missing*: what the hero wears there stays). Both blocks are read only: nothing is written to
+  the game.
+- **Rift plan** (in **Chaos Rift**, above the bosses) shows the fights of your current Rift: two bosses to choose from in
+  waves 1 and 2, one in wave 3. Each has the elements it asks for, its effects (or how many, until the game draws them),
+  what it always gives at the tier you pick, and your teams placed at it. Click a team to plan it for the wave. The heroes
+  of the plan are listed with their count: a hero plays two waves at most in one Rift. **Suggest** picks teams that keep
+  the limit and can enter, wave 3 first, then the best rewards; click again for the next plan. It makes no team. The
+  **Depths** get their own tab once open; until then you see their progress. A new Rift starts a new plan. It needs the plugin
+  0.7.0 or later; a second entry bought in the game shows without going back to the lobby.
+- **Unsorted** (on the hub, when it holds any) gathers the teams without a boss: imported from the
+  game, made before modes, or whose mode or boss is gone. **Move to…**, in each team's header, puts a team under any boss or
   custom mode.
 - **Normal / Compact**, next to **+ New team**: Compact shows each team on one line (its heroes,
   « 2/4 built · 1 stale », **Build team** and **+ Worklist**); a click on its name unfolds it
@@ -568,9 +618,20 @@ first, « Live now » on the current one (Chaos Rift has no rotation); a boss sh
   the hero's own gear only). The banner of **Optimize →** lists them (*Team talismans: ATK% +15%
   (Akarie)*), and its Current column counts them too. **Build team** uses the Talismans just kept
   for the members before and the current ones of the members after.
+- A member's stats also count the **passives the team gives them**: what the other members'
+  transcendence, skills and EE give everyone for the whole fight, most of it even once they are dead.
+  Unlike Talismans they stack, two heroes with the same one included. Some serve one class or element
+  only. Permanent damage bonuses show in DMG UP%, permanent damage reductions in DMG RED%. The CP doesn't
+  count them, like the game's, and the in-game sheet doesn't show them either: a minimum or a maximum
+  typed for a member, SPD included, is compared with the stat **in the fight**. **Stat filters** shows
+  what the team adds under each stat (*+15 from team*), and a search that finds nothing names the
+  maximums concerned. The banner of
+  **Optimize →** lists them (*Team passives: CHC +12% (Maxwell, Titia)*), says which ones are *lost if* their hero
+  dies, and names the members whose
+  passives are left out: the ones that need a condition (a barrier, a burning target…) or a boss.
 - **CHC from team +…%** on a member's line: the crit chance the rest of the fight brings them that
   the app can't read (another member's skill buff…), typed by hand. It counts in full, on top of the
-  team's Talismans: the Optimizer aims for 100 % minus it, the damage columns count it (capped at
+  team's Talismans and passives, so leave those out of it: the Optimizer aims for 100 % minus it, the damage columns count it (capped at
   100 %), the banner says it (*CHC from the team +41%*); the CP doesn't, like the game's.
 - **Optimize →** on a member opens the Optimizer on them with their filters for this team, under a
   banner (**Team: ‹name› · ‹hero› (2/4)**, **← Back to Teams**). Every filter you change goes to the
@@ -627,7 +688,8 @@ changes ("N changes across M heroes") and says whether their order matters.
   pruned automatically and a notice in the bottom-right corner says so.
 - **Apply to snapshot** — per card, applies that hero's swaps to your captured snapshot (the same
   rewrite as the Optimizer's **Apply to snapshot**, never the game itself), so the rest of the app
-  reflects them. Gems aren't socketed by the app: socket them in-game. If it fails, the card says
+  reflects them. The lines stay, marked **to do in game**, until your next login shows them done: the
+  game doesn't have those changes yet. Gems aren't socketed by the app: socket them in-game. If it fails, the card says
   why (game open, no snapshot, write error).
 - **Apply all** — applies every queued change across all heroes in one snapshot rewrite, in an
   order that frees a piece before the build that reuses it.

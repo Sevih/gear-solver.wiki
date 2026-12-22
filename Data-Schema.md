@@ -198,7 +198,62 @@ hero casts the strongest ready skill every turn (S3 > S2 > S1, the game's
 each skill is cast `uses[S]` times; `approx` when a hit chain is unresolved. It scales the
 per-turn ratings `dmgs`/`mcds` (cf. [Engine Reference §2.3](Engine-Reference#23-cheap-ratings-ratingstscomputecheapratings)). Typed
 optional in `CharacterDef`: an older cache lacks it and the app then falls back to
-`bestSkill`.
+`bestSkill`. `rotation.factors` `{ S1, S2, S3 }` (optional) is each skill's own factor, in ‰.
+
+**What attacks carry (`characters.json`).** `kitPen`, `kitDmg` `{ id, value, skills?, shared?, target?,
+state?, minStars?, minFusion?, per? }[]` and `eePen`, `eeDmg` (with `levelThreshold` in place of `minStars`): PEN, or damage
+added to the rate, in ‰, on the attacks of `skills` (`S1`–`S3`, `B1`–`B3`; absent = all). Two entries of
+one `id`, or two `shared`, don't add up. `target` is what the enemy must be (`boss`, `element`, `class`,
+`weak`, `singularity`, `irregular`, `broken`); an entry with a `state` counts once its box is ticked under
+Target; `per: "missing_ally"` makes `value` count once per ally missing, a number given there (0 to 3);
+`per: "missing_enemy"` once per enemy missing (4 − the boss's `enemies`), on the attacks that hit all, past the rate's floor;
+`per: "own_stack"` once per stack the hero has, given there (up to `max`, 10 if absent); `per: "hero_buffs"`, `hero_debuffs`,
+`team_buffs`, `target_buffs` or `target_debuffs` once per buff or debuff, a number given there, plus for the target the boss's
+`buffs` (`boss-targets.json`) and the debuffs the attack puts on itself (`ownDebuffs` `{ S1…B3: type[] }` on the hero, and in
+`form`), but for the types the boss is `immune` to;
+`cap` bounds what such an entry adds, in ‰; « per buff on the team » also counts the buffs put on when the attack starts:
+the build's +15 bonuses that work against the boss, and the Quirks of `damage-nodes.json` `launch` (by Gift id: `buff`, `hero?`,
+`when?: advantage`) the account has taken;
+`minFusion` is the Core Fusion level it needs. An entry with a field or a condition the app doesn't know is left out. `advantage` and `eeAdvantage` (same shape, no
+`value`) are the attacks that always have the element advantage. `trust` `{ stat, steps: [level,
+value][] }` is the hero's affinity stat, counted in a fight only. `giftInfusion` is the damage, in ‰, the
+day's Quirk Infusion adds for this hero. `attackRange` says how many enemies each attack hits (`ALL`,
+`SINGLE`, or two). `form` is the kit of a hero who transforms in a fight: it replaces `dmgSec`, `kitDmgSec`,
+`kitPen`, `kitDmg`, `advantage`, `bestSkill`, `rotation` and `attackRange`, one it lacks counting as none. All
+are optional. In `chaos-module-options.json`, a combat effect's `skills`, `dualOnly` and `condStat` say which
+attacks it works on and which stat it compares; in `boss-targets.json`, `atk`, `eff` and `hp` are the boss's (`hp`: its Max HP in
+the fight, the width of the rank's band), `enemies` how many there are in its wave, itself included.
+
+**World Boss and Guild Raid (`boss-targets.json`).** `modes["world-boss"]` and `modes["guild-raid"]` hold one entry per
+fight, not per boss: `place` is the boss of `team-bosses.json`, with `name`, `league` and `phase` (World Boss) or `role`
+`main` / `sub` (Guild Raid); `tiers` go by rank or stage, the hardest last. `geas` `[{ id, desc: { en }, passives }]`: those
+that can be taken. A passive may also have `effect` `chc_rate` (‰ of the hero's CHC), `pen`, `atk`, `hp`, `hero_def`, `eff` (‰), `eff_flat` (points) or
+`advantage`, `each { class | element, max }` (once per member, for all), `skills`, `range` `all` / `single`, `when`
+`advantage` / `equal` / `disadvantage`, `needs { class }`, `turns` (of the state), `per: "target_debuffs"`. `uncounted`
+`[{ element?, class?, what: { en } }]` on a boss: shown to the player for these heroes, never counted. A passive with a field or a value the app
+doesn't know is left out.
+
+**Chaos Rift (`chaos-rift.json`, optional).** `heroUses` (waves a hero can play in one Rift), `depthsGauge`, `entries { daily,
+buy, price }`, `tiers[tier]` (rewards, ‰), `effects[id] { desc: { en }, icon }`, `bosses[id] { needs: [{ element, count }] }`
+(at least that many) and `draws[number]`: the fights offered, `{ wave, boss, effects, gold, items: [{ id, count }], dropUp? }`,
+amounts at 100 %. Bosses are those of the `chaos-rift` mode of `team-bosses.json`. Absent, there is no Rift plan.
+
+**Unique effects (`gear-effects.json`, optional).** By a weapon's or an accessory's `setId`, a list of `{ buff, effect, apply,
+values, skills?, range?, to?, scale?, per?, notCritical?, target?, state?, trigger?, turns?, chances?, cooldowns?, stacks?,
+tooltipId? }`. `values` holds the value at each breakthrough (0 to 4), in ‰ (`mult`: ×1000). `effect` is `dmg`, `atk`, `def`,
+`spd`, `chc`, `crit_dmg`, `pen`, `eff`, `dmg_red` or `marked`; `to` `team` (the wearer), `others` (the allies but the wearer,
+never counted) or `target` (the boss); `scale { of: target, stat: hp / atk / eff, cap }` makes it ⌊stat × value / 1000⌋ ‰, at most
+`cap`; `per` `lost_hp` or `hero_buffs`; `target { broken, irregular }` what the boss must be; `state { en }`, `trigger`, `stacks`
+and `tooltipId` (the game's named effect, which doesn't add up with itself) are asked under Target. An entry with a field or a
+value the app doesn't know is left out. Absent, no unique effect is counted.
+
+**Stat-driven damage (`characters.json`).** `kitDmgSec` `{ stat, ratio, skills?, minStars? }[]`: the
+kit's buffs that add min(stat × ratio, 1000) ‰ to the damage rate, one entry per buff, never summed
+(the cap is per buff). `skills` (`S1`, `S2`, `S3`, `burst`): the only skills it applies to, absent =
+all. `minStars`: the `transcendByStar` key it needs. `eeDmgSec` is the same for the hero's EE, plus
+`levelThreshold` as in `ee-passives.json`. Both are optional: an older cache lacks them, and the app then
+reads `dmgSec` `{ stat, ratio }[]` (the highest ratio per stat), kept for the versions up to 2.7.0 and
+never read beside `kitDmgSec`.
 
 **Set levels (`sets.json`).** Each `levels[]` entry carries, next to `p2` / `p4` /
 `p2_desc` / `p4_desc`, two fields added by outerpedia (`schema` still 1):
