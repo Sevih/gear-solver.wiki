@@ -163,6 +163,9 @@ until you change them (**Clear** puts every weight back to 0).
   cards. Works with or without a reforge mode; ignored under **Maxed only**. The default for a
   hero's first solve is set in **Settings › Solver**, off out of the box; the choice you make for
   a hero stays with their filters.
+- **Gems**, at the bottom of **Empty slots** — tick it to solve without any gem: neither those socketed on the Talisman
+  and the EE nor those you own count, both pieces stay. Stats, Score and CP are then the gear's alone, the result says
+  « No gems counted » and **+ Worklist** asks for no gem. ΔCP still compares with your equipped gear and its gems.
 - **Empty slots** — click the slots this hero leaves empty in every build, laid out like the game's
   equipment screen (Weapon, EE, Reactor, Helmet, Armor / Accessory, Talisman, Module, Gloves,
   Boots; a slot left empty shows red): for a hero meant to fall early in a fight,
@@ -586,13 +589,23 @@ first, « Live now » on the current one (Chaos Rift and the Pursuit Operation h
   part of the pieces: the line says how many slots, and so do the imported build and its Worklist entry
   (*3 slots missing*: what the hero wears there stays). Both blocks are read only: nothing is written to
   the game.
+- **Chaos Rift teams** are saved only with the heroes the boss asks for (two of an element). Until then the team is a draft,
+  marked « Not saved »: add the missing heroes, then **Save team**. Removing a hero the boss needs from a saved team opens a
+  draft too, and the saved team stays as it was until you save. Drafts are lost when the app closes.
 - **Rift plan** (in **Chaos Rift**, above the bosses) shows the fights of your current Rift: two bosses to choose from in
   waves 1 and 2, one in wave 3. Each has the elements it asks for, its effects (or how many, until the game draws them),
-  what it always gives at the tier you pick, and your teams placed at it. Click a team to plan it for the wave. The heroes
+  what it always gives at the tier of your current Rift (pick another to compare), and your teams placed at it. Click a team to plan it for the wave. The heroes
   of the plan are listed with their count: a hero plays two waves at most in one Rift. **Suggest** picks teams that keep
   the limit and can enter, wave 3 first, then the best rewards; click again for the next plan. It makes no team. The
   **Depths** get their own tab once open; until then you see their progress. A new Rift starts a new plan. It needs the plugin
   0.7.0 or later; a second entry bought in the game shows without going back to the lobby.
+  During a Rift, each portrait shows the waves its hero already won (« 1/2 »), here, in the team's card and in its hero list. At
+  « 2/2 » a red cross covers the hero and a team that has them can't be planned or suggested for the waves left; you can still edit
+  it. A wave lost doesn't count, and a new Rift starts from 0. When a wave was won with a team Gear Solver didn't see, the
+  plan says so and the counts read « 1+/2 » or « ?/2 ».
+- **Teams you play in the Chaos Rift** are filed under their boss, marked « Played », then « Won » once the wave is cleared, with
+  the pieces your heroes wear at that moment. Each boss gets a team once: one you already have there stays as it is, and one
+  you delete doesn't come back until you play it again. Turn it off in **Settings › Display**. It needs the plugin 0.9.0 or later.
 - **Unsorted** (on the hub, when it holds any) gathers the teams without a boss: imported from the
   game, made before modes, or whose mode or boss is gone. **Move to…**, in each team's header, puts a team under any boss or
   custom mode.
@@ -733,12 +746,19 @@ The capture state and its button are in the header, **Sync game data** and the a
 
 A dense, searchable grid of every gear piece you own.
 
-- **Sub-tabs**: **All**, **Gear** (the six rolled-substat slots), **Special Gear** (Talisman + EE,
-  which carry gems instead of substats).
+- **Sub-tabs**: **All**, **Gear** (the six rolled-substat slots), **Special Gear** (Talisman, EE,
+  Chaos Reactor and Module).
 - **Filters** (the Filter button, top-right): slot, rarity, star, **quality**, main stat, sub
   stats (AND/OR), armor set, class-restricted, **Hide equipped**, and three boxes next to
   it: **+0 only**, **T0 only** (no breakthrough) and **Not reforged**. Chips that can't
   match anything in the current view are greyed out so you never zero out the grid by accident.
+- **The Filter modal follows the slots**: it shows the filters that make sense for the tab, or for the
+  slot chips you ticked. Special Gear has **Talisman effect**, **Primary Stat** (an EE's also by
+  element: DMG Increase vs Fire…), **Gems**, the class of the Modules and the Chaos section; Base rolls,
+  Quality, +15 passive… stay with Gear. Talismans and EE on one side, Reactors and Modules on the other
+  are each judged on their own filters: ATK% as a main and ATK% as a Reactor line keep both kinds.
+  Switching tab or slot drops the filters that no longer apply; one brought by a filter set stays, named
+  above the grid and at the top of the modal, where a click removes it.
 - **Reachable quality** (in the Filter modal, right after Quality): the tier a piece would reach
   if a Transistone raised its best substat line to tier 4 — the "→ N reachable" of the piece
   card. Only a 6★ Legendary with four lines has that potential: one line can go up to tier 4,
@@ -760,7 +780,23 @@ A dense, searchable grid of every gear piece you own.
   rank** — **A+**, **S+** or **SSS**, the rank each line or effect shows on the card (SSS, SS, S,
   AAA, AA, A, B, C, D, E). Lines pick Reactors, effects pick Modules (both: each by its own); the
   rank applies to the lines or effect picked, or to any line or the effect when none is. Any of
-  them active keeps Reactors and Modules only.
+  them active leaves out the other pieces, unless a filter of theirs is on too.
+- **Reactor line ranks** (same section): which lines (any, **DMG+ / DMG- vs an element**, other stats;
+  **no other line** leaves out the Reactors that also have another kind), and how many of them reach a rank:
+  **all**, **at least one**, **not all** or **none**. E.g. element lines, no other line, **none** at **A+** keeps the
+  Reactors holding nothing but element lines below A. **Useless at any rank** sets some stats aside: a line of
+  theirs neither keeps a Reactor out nor counts as another line.
+- **Outclassed Reactors** (same section): the Reactors when you own at least N others **as good or better**: each
+  line has its own match in the other, same stat or same element, at the same rank or better. Counted on
+  your whole inventory, equipped and Legendary ones too; between two with the very same lines, one stands
+  first. In Scrap, a Reactor another rule offers doesn't count: selling all that is listed still leaves N.
+- **Extra copies** (Talismans and Modules): the pieces **beyond N copies** — the same talisman with the same
+  main stat, or the same Module effect for the same class, Legendary then best rank kept first. An equipped, locked, preset,
+  enhanced or gemmed copy counts among the N and never shows; a 5★ talisman never counts among the 6★. Copies are
+  counted on your whole inventory: the other filters and the search don't change which ones are extra.
+- **Not in a preset** (top of the modal) leaves out the pieces held by an in-game preset, a local preset, a saved
+  build, a team or a Worklist line; a tile's tooltip names them. If one of these can't be read, it hides every piece.
+- **Hide locked** (top of the modal) leaves out locked pieces; **No gems** keeps the Talismans and EE without a gem.
 - **Base rolls** (in the Filter modal): the initial tiers of a piece's substats, best line first,
   before reforge and enhancement — the same "3/3/3/1" as the Transistone reroll. Pick an operator
   (at least, more than, exactly, at most, less than) and four values (X = any): every line must
@@ -778,9 +814,16 @@ A dense, searchable grid of every gear piece you own.
   on Apply. A selected value no piece of the view carries stays in the modal, dimmed, so you can
   remove it, also when the filter set changes the slots or the sub-tab: nothing is dropped
   without a click of yours, and a line above the grid counts them ("2 filters without an
-  available piece"). Two built-in sets (always first, can't be deleted) keep the unequipped gear
+  available piece", in Pieces only). The built-in sets (always first, can't be deleted) all leave out the
+  pieces equipped, locked or in a preset (as **Not in a preset** above). Three keep the gear
   (weapon, accessory, armor) at +0, T0, never reforged: **Scrap 5★** every such 5★ piece, **Scrap
-  6★** the 6★ ones with Base rolls **not at least 3/3/3/X** — the pieces without three lines at 3.
+  6★** the 6★ ones with Base rolls **not at least 3/3/3/X** — the pieces without three lines at 3 —,
+  **Scrap non-legendary** every Normal, Superior and Epic one, whatever its stars and rolls. Five more
+  are for Special Gear: **Scrap 5★ talismans** (at +0, without a gem), **Scrap extra
+  talismans** (at +0, without a gem, beyond 4 copies), **Scrap
+  useless reactors** (Epic, every line a Crit DMG Reduction or Resilience at any rank, or a DMG Increase or
+  DMG Reduction against an element below rank A),
+  **Scrap outclassed reactors** (Epic, 2 others as good or better) and **Scrap extra modules** (Epic, beyond the 5 best copies; neither lists a Legendary, whose effects can be rerolled).
 - **Sort**: by enhance level, stars, breakthrough, or by a specific substat's value.
 - **Scrap value** (a card under the piece card, once a filter is set or pieces are selected): what
   the pieces would return in-game — the gold from selling them, and the gold and materials from
@@ -815,21 +858,36 @@ A dense, searchable grid of every gear piece you own.
 
 The same grid, set up to pick what to sell or dissolve:
 
-- It opens on two rules, the built-in **Scrap 5★** and **Scrap 6★** filter sets above (every 5★,
-  and the 6★ not at least 3/3/3/X), and keeps its own filters, apart from Pieces'. They are
-  **rules**: a row of chips under the slot bar shows one per rule (`1 · 5★ · unequipped · …`,
-  `2 · 6★ · not ≥ 3/3/3/X · …`). Click a chip to make it the active rule — **Filter** and
-  the slot bar edit that one; **+ Rule** adds an empty rule and opens Filter on it; **×** removes a
+- **Gear** and **Special Gear** each have their own list of rules, and a rule only judges its own kind.
+  **All** shows both, each chip saying which (`Gear 1 · …`, `Special 1 · …`). A list without a rule, or a
+  rule with nothing picked yet, offers no piece. An EE is never offered.
+- Special Gear opens on **Scrap 5★ talismans**, **Scrap extra talismans**, **Scrap useless reactors**, **Scrap outclassed reactors** and **Scrap extra modules**.
+- Gear opens on three rules, the built-in **Scrap 5★**, **Scrap 6★** and **Scrap non-legendary** filter
+  sets above (every 5★, the 6★ not at least 3/3/3/X, everything below Legendary), and keeps its own filters, apart from Pieces'. They are
+  **rules**: a row of chips under the slot bar shows one per rule (`1 · 5★ · not in use · …`,
+  `2 · 6★ · not ≥ 3/3/3/X · …`). Click a chip to make it the active rule, the one
+  **Filter** edits (its slots included, under **Slots of this rule**); **+ Rule** adds an empty rule and opens Filter on it; **×** removes a
   rule. With two rules or more the grid shows the pieces matching **any** rule (the line "Pieces
   matching any rule" says so), and the Scrap value card prices them together: for example
   "6★, not ≥ 3/3/2/X" plus "5★".
+- The slot buttons only choose **what you see** (the count reads "12 of 59 pieces"): no rule changes. **Select all
+  shown** then takes the visible pieces only. Changing tab shows everything again.
+- Each chip ends with the number of pieces its rule offers. Clicking a chip also outlines them in **green** and
+  dims the others, which stay clickable; a second click stops. It never changes the selection (amber check).
+- A Reactor or Module carrying an **Astral Prism** has a **pink frame** and the prism's badge. **Select all shown**
+  and **Select never used** leave it out and say how many they left: tick it yourself if you mean to. The Scrap
+  value card warns as soon as one is selected.
 - The link at the right of the slot bar puts the rules Scrap opens on back. To choose them, pick a
-  filter set in **Filter › Filter sets** and click **Use for Scrap**: it is added as one more rule
+  filter set in **Filter › Filter sets** and click **Use for Scrap**: it is added as one more rule, in the list of the kind it is about
   (marked "(Scrap default)" in the list); on a set already in, the button reads **Drop from Scrap**
-  and removes it. The link carries the names of these sets (`Scrap 5★ + Scrap 6★ + 4★ junk`).
-  Deleting a set drops it; when none is left Scrap goes back to **Scrap 5★** and **Scrap 6★**.
+  and removes it. The link carries the names of these sets (`Scrap 5★ + Scrap 6★ + Scrap non-legendary`).
+  Deleting a set drops it; when none is left that list goes back to its built-in ones. A Scrap
+  left on the former two (5★ and 6★) gets the third by itself; drop it and it stays dropped.
 - **Selection mode is on**: a click on a tile selects or unselects it (and shows its card).
-  The selection, the sub-tab, the sort and the piece shown are the same as in Pieces.
+  The selection, the sub-tab, the sort and the piece shown are the same as in Pieces. Only the selected
+  pieces the rules still offer on the open tab count here: one you equipped, locked or put in a preset since,
+  or of another tab, is left out, and the card says how many. Those the slot buttons hide do count, and the
+  card says so too.
 - The **Scrap value** card is always there: it prices your selection, or the pieces on screen when
   nothing is selected. When the synced game tables carry no sell / dissolve values, a line above the
   grid says so instead (sync game data in **Settings › Data & updates**).
